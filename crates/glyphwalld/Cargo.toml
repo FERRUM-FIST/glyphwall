@@ -1,0 +1,17 @@
+[package]
+name = "glyphwalld"
+description = "GlyphWall live wallpaper daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# Deliberately no dependency on glyphwall-convert, `image` or any video library;
+# tests/lean.rs enforces it.
+[dependencies]
+glyphwall-core.workspace = true
+glyphwall-render.workspace = true
+glyphwall-win.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,18 @@
+[package]
+name = "glyphwall-core"
+description = "GlyphWall core: .gwall codec, glyph atlas, playback clock, pause policy, cache eviction"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+crc32fast.workspace = true
+memmap2.workspace = true
+miniz_oxide.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

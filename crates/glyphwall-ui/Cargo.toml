@@ -1,0 +1,27 @@
+[package]
+name = "glyphwall-ui"
+description = "GlyphWall window: design, collect and set ASCII wallpapers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+glyphwall-convert.workspace = true
+glyphwall-core.workspace = true
+glyphwall-player = { path = "../glyphwall-player" }
+glyphwall-render.workspace = true
+glyphwall-win.workspace = true
+serde_json = "1"
+base64 = "0.22"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# OpenGL for the window: its other backend is tied to a different wgpu version than the wallpaper's.
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "default_fonts", "glow"] }
+
+[dev-dependencies]
+egui_kittest = { version = "0.38.1", features = ["wgpu"] }
+image.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

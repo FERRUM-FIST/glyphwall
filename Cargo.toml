@@ -1,0 +1,85 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/glyphwall-core",
+    "crates/glyphwall-convert",
+    "crates/glyphwall-render",
+    "crates/glyphwall-win",
+    "crates/glyphwalld",
+    "crates/glyphwall-player",
+    "crates/glyphwall",
+    "crates/glyphwall-ui",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.95"
+license = "MIT"
+
+[workspace.dependencies]
+glyphwall-core = { path = "crates/glyphwall-core" }
+glyphwall-convert = { path = "crates/glyphwall-convert" }
+glyphwall-render = { path = "crates/glyphwall-render" }
+glyphwall-win = { path = "crates/glyphwall-win" }
+crc32fast = "1.5"
+memmap2 = "0.9"
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+wgpu = { version = "31.0", default-features = false, features = ["std", "dx12", "wgsl"] }
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "0.4"
+raw-window-handle = "0.6"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+clap = { version = "4.6", features = ["derive"] }
+tempfile = "3"
+
+[workspace.lints.rust]
+unused = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+
+# Speed where it runs per pixel, per cell or per frame, small programs everywhere else.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+[profile.release.package]
+glyphwall-core.opt-level = 3
+glyphwall-convert.opt-level = 3
+glyphwall-render.opt-level = 3
+crc32fast.opt-level = 3
+miniz_oxide.opt-level = 3
+png.opt-level = 3
+fdeflate.opt-level = 3
+zune-jpeg.opt-level = 3
+image.opt-level = 3
+image-webp.opt-level = 3
+gif.opt-level = 3
+weezl.opt-level = 3
+epaint.opt-level = 3
+
+# Line numbers are enough for backtraces, and tests link much faster.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+# Image codecs are unusably slow unoptimised; everything else stays quick to build.
+[profile.dev.package]
+png.opt-level = 2
+fdeflate.opt-level = 2
+miniz_oxide.opt-level = 2
+zune-jpeg.opt-level = 2
+image-webp.opt-level = 2
+gif.opt-level = 2
+weezl.opt-level = 2
+crc32fast.opt-level = 2
+# Runs per pixel or per frame; the tests and the window are sluggish without it.
+glyphwall-convert.opt-level = 2
+glyphwall-core.opt-level = 2
+glyphwall-win.opt-level = 2
+epaint.opt-level = 2
+egui.opt-level = 1
