@@ -15,9 +15,11 @@ When nobody can see the desktop, nothing is drawn at all.
 
 ## Download
 
-**[Get the latest release](https://github.com/FERRUM-FIST/glyphwall/releases/latest)** for Windows 11 (64-bit). Unzip it, run
-`glyphwalld.exe`, and open GlyphWall from the tray. The programs are not code-signed, so if Windows SmartScreen
-warns you, choose **More info**, then **Run anyway**.
+**[Get the latest release](https://github.com/FERRUM-FIST/glyphwall/releases/latest)** for Windows 11 (64-bit) and run
+`GlyphWall-Setup-<version>.exe`. It installs for your account only, so it needs no administrator rights, and
+GlyphWall can be removed again under **Installed apps**. If you would rather not install, take the zip, unzip it
+and run `glyphwalld.exe`. Neither is code-signed, so if Windows SmartScreen warns you, choose **More info**, then
+**Run anyway**.
 
 From 1.1.0 on, a downloaded copy keeps itself up to date: once a day it asks GitHub for a newer release, checks
 the download against its SHA-256 and swaps the programs, restarting the wallpaper. Untick **Update
@@ -25,7 +27,7 @@ automatically** in the tray menu to stop that, or run `glyphwall update` by hand
 never replaced.
 
 To publish a release: raise `version` in `Cargo.toml`, run `powershell -File tools\release.ps1`, and attach the
-zip and `latest.txt` it names to a GitHub release tagged `v<version>`.
+installer, the zip and `latest.txt` it names to a GitHub release tagged `v<version>`.
 
 ## Build
 

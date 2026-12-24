@@ -1,0 +1,29 @@
+[package]
+name = "glyphwall-setup"
+description = "GlyphWall installer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+glyphwall-core.workspace = true
+glyphwall-win.workspace = true
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# Packs the programs inside the installer much tighter than the zip they are published in.
+liblzma = { version = "0.4", features = ["static"] }
+windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Shell"] }
+windows-core = "0.62"
+# Without the toolkit's own fonts: the theme uses those of Windows.
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "glow"] }
+
+[build-dependencies]
+zip = { version = "2", default-features = false, features = ["deflate"] }
+liblzma = { version = "0.4", features = ["static"] }
+
+[dev-dependencies]
+egui_kittest = { version = "0.38.1", features = ["wgpu"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

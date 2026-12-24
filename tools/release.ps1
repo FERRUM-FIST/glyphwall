@@ -1,5 +1,6 @@
-# Builds the download for the current version: the zip and latest.txt, the two files to attach to a
-# GitHub release tagged v<version>. Installed copies compare latest.txt with their own version.
+# Builds the downloads for the current version: the installer, the zip and latest.txt, the three files to
+# attach to a GitHub release tagged v<version>. Installed copies compare latest.txt with their own version
+# and update from the zip.
 #   powershell -File tools\release.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
@@ -51,4 +52,12 @@ $zip = Join-Path $dist "$name.zip"
 Compress-Archive -Path $folder -DestinationPath $zip -Force
 $sum = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 Set-Content "$dist\latest.txt" $version, $sum
-Write-Host "Attach to the release v${version}:`n  $zip`n  $dist\latest.txt"
+
+# The installer carries that very package inside it.
+$env:GLYPHWALL_PAYLOAD = $zip
+cargo build --release --locked -p glyphwall-setup
+if ($LASTEXITCODE) { throw 'the installer did not build' }
+$env:GLYPHWALL_PAYLOAD = $null
+$setup = Join-Path $dist "GlyphWall-Setup-$version.exe"
+Copy-Item "$env:CARGO_TARGET_DIR\release\glyphwall-setup.exe" $setup -Force
+Write-Host "Attach to the release v${version}:`n  $setup`n  $zip`n  $dist\latest.txt"

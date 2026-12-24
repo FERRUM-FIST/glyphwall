@@ -6,6 +6,7 @@ pub mod desktop;
 pub mod events;
 pub mod font;
 pub mod hotkeys;
+pub mod installed;
 pub mod ipc;
 pub mod monitors;
 pub mod probe;

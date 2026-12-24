@@ -6,7 +6,7 @@ use crate::{daemon, Result};
 use glyphwall_core::config::Paths;
 use glyphwall_core::update::{updatable, Manifest, MARKER, PROGRAMS};
 use glyphwall_win::process::{self, SingleInstance};
-use glyphwall_win::tray;
+use glyphwall_win::{installed, tray};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -72,6 +72,10 @@ fn update(args: &UpdateArgs) -> Result<String> {
     let done = install(args, &manifest, folder, &work);
     let _ = fs::remove_dir_all(&work);
     done?;
+    // "Installed apps" shows the version that is really there now.
+    if installed::text(installed::UNINSTALL_KEY, "InstallLocation").is_some_and(|at| Path::new(&at) == folder) {
+        installed::set_text(installed::UNINSTALL_KEY, "DisplayVersion", &manifest.version)?;
+    }
     restart(folder)?;
     Ok(format!("GlyphWall was updated to {}.", manifest.version))
 }
