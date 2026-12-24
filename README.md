@@ -9,7 +9,7 @@ The daemon has no video decoder. Pictures and videos are converted ahead of time
 files that hold glyph numbers instead of pixels, and one GPU pass turns those numbers into a picture.
 When nobody can see the desktop, nothing is drawn at all.
 
-[![Buy me a coffee](https://img.shields.io/badge/Donate-Buy%20me%20a%20coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/asimhassanop)
+[![Buy me a coffee](https://img.shields.io/badge/Donate-Buy%20me%20a%20coffee-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/ferrumfist)
 
 ![Turning a picture into a letter wallpaper](assets/screenshot.png)
 

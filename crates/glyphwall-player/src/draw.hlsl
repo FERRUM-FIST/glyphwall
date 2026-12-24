@@ -6,7 +6,7 @@ cbuffer C : register(b0) {
     float4 fx;      // flow, dust, glow, ripples
     float4 sky;     // rain, snow, fireflies, rays
     float4 cam;     // zoom, pan x, pan y, drift
-    float4 extra;   // sweep, -, -, -
+    float4 extra;   // sweep, clock style, -, -
     float4 tint;    // colour of the mouse effects
     float4 air;     // colour of dust, snow, fireflies and rays
     float4 rect;    // clock: x, y, width, height (width 0: hidden)
@@ -76,6 +76,71 @@ float over(Texture2D t, float4 box, float4 colour, float2 uv, inout float3 c) {
     c *= 1 - 0.4 * shadow;
     c = lerp(c, colour.rgb, t.SampleLevel(smooth_, u, 0).r);
     return 0;
+}
+
+// The picture and the lean after the pointer, nothing else: what a plain video or picture needs.
+float4 ps_plain(V v) : SV_Target {
+    float2 p = (v.uv - 0.5) / (cam.x * (1 + 0.05 * mouse.w)) + 0.5 + (mouse.xy - 0.5) * 0.045 * mouse.w;
+    return float4(photo.SampleLevel(smooth_, p, 0).rgb, 1);
+}
+
+float cover_at(float2 u) {
+    return any(u < 0) || any(u > 1) ? 0 : face.SampleLevel(smooth_, u, 0).r;
+}
+
+// The clock with effects of its own: liquid glass, a neon tube or a sweep of light.
+void clock(float2 uv, float2 p, float t, inout float3 c) {
+    if (rect.z <= 0) return;
+    float2 u = (uv - rect.xy) / rect.zw;
+    if (any(u < -0.25) || any(u > 1.25)) return;
+    float style = extra.y;
+    // One hundredth of the box's height, in the box's own coordinates.
+    float2 unit = rect.w * view.y * 0.01 / (rect.zw * view.xy);
+    float m = cover_at(u);
+    float shadow = (cover_at(u - unit * 2) + cover_at(u - unit * float2(0, 4)) + cover_at(u - unit * float2(-2, 3))) / 3;
+    if (style < 0.5) {
+        // The slope of a rounded drop of glass, taken near and a little further out.
+        float2 slope = 0;
+        float2 near_ = unit * 1.6, far = unit * 4;
+        slope.x = cover_at(u + float2(near_.x, 0)) - cover_at(u - float2(near_.x, 0))
+            + cover_at(u + float2(far.x, 0)) - cover_at(u - float2(far.x, 0));
+        slope.y = cover_at(u + float2(0, near_.y)) - cover_at(u - float2(0, near_.y))
+            + cover_at(u + float2(0, far.y)) - cover_at(u - float2(0, far.y));
+        slope *= 0.5;
+        c *= 1 - 0.28 * shadow * (1 - m);
+        if (m <= 0) return;
+        float2 bent = p - slope * rect.w * 0.3;
+        float2 soft = 3.0 / view.xy;
+        float3 behind = (photo.SampleLevel(smooth_, bent + soft, 0).rgb + photo.SampleLevel(smooth_, bent - soft, 0).rgb
+            + photo.SampleLevel(smooth_, bent + soft * float2(1, -1), 0).rgb
+            + photo.SampleLevel(smooth_, bent - soft * float2(1, -1), 0).rgb) * 0.25 * color.x;
+        float3 glass = behind * 1.15 + ink.rgb * 0.38;
+        float rim = saturate(length(slope) * 1.5);
+        float lit = dot(slope / max(length(slope), 0.001), normalize(float2(0.6, 0.8)));
+        glass += ink.rgb * rim * (0.18 + 0.75 * saturate(lit) + 0.3 * saturate(-lit));
+        float at = frac(t / 6.0) * 2.8 - 0.7;
+        float band = u.x + u.y * 0.35 - at;
+        glass += exp(-band * band * 70) * 0.45;
+        c = lerp(c, saturate(glass), m);
+    } else if (style < 1.5) {
+        float halo = 0;
+        for (int i = 0; i < 16; i++) {
+            float a = i * 0.3927;
+            float2 way = float2(cos(a), sin(a)) * unit;
+            halo += cover_at(u + way * 1.2) * 0.45 + cover_at(u + way * 2.6) * 0.35 + cover_at(u + way * 4.4) * 0.2;
+        }
+        float beat = 0.85 + 0.35 * sin(t * 2.2);
+        c *= 1 - 0.2 * shadow * (1 - m);
+        c += ink.rgb * saturate(halo / 8) * beat * (1 - m);
+        c = lerp(c, lerp(ink.rgb, 1, 0.65), m);
+    } else {
+        c *= 1 - 0.4 * shadow * (1 - m);
+        float at = frac(t / 4.0) * 2.6 - 0.6;
+        float band = u.x + u.y * 0.4 - at;
+        // Metal in the clock's colour: darker towards the foot, with a bright streak crossing.
+        float3 metal = ink.rgb * (1.05 - 0.45 * u.y) + exp(-band * band * 45) * 0.8;
+        c = lerp(c, saturate(metal), m);
+    }
 }
 
 float4 ps(V v) : SV_Target {
@@ -174,7 +239,8 @@ float4 ps(V v) : SV_Target {
     c += tint.rgb * lit * 0.12;
 
     c *= 1 - color.w * smoothstep(0.25, 0.8, length(uv - 0.5));
-    over(face, rect, ink, uv, c);
+    if (extra.y > 2.5) over(face, rect, ink, uv, c);
+    else clock(uv, p, t, c);
     over(words, trect, tink, uv, c);
     // Grain for the film look; a trace of noise always, so smooth skies do not band.
     float n = hash(v.p.xy + frac(t * 13.7) * 289);

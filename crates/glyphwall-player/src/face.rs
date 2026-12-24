@@ -34,11 +34,13 @@ pub fn lines(now: &SYSTEMTIME, d: &Design) -> (String, String) {
 pub type Line<'a> = (&'a str, i32, i32);
 
 /// Coverage, one byte a pixel, of the lines in a box of `size`. `align` is -1 left, 0 middle, 1 right.
-pub fn draw(size: (u32, u32), lines: &[Line], font: Font, align: i32) -> windows::core::Result<Vec<u8>> {
+pub fn draw(size: (u32, u32), lines: &[Line], font: Font, align: i32, thick: bool) -> windows::core::Result<Vec<u8>> {
     let (w, h) = (size.0 as i32, size.1 as i32);
     let mut out = vec![0u8; (size.0 * size.1) as usize];
     let (.., face, weight) = Font::ALL[font as usize];
     let face = HSTRING::from(face);
+    // Glass needs some body to show what it does.
+    let weight = if thick { weight.max(600) } else { weight };
     let flags = DT_SINGLELINE | DT_NOCLIP | match align {
         -1 => DT_LEFT,
         0 => DT_CENTER,

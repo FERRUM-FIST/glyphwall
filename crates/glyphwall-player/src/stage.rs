@@ -32,6 +32,20 @@ pub struct Uniforms {
     pub ripple: [[f32; 4]; 4],
 }
 
+impl Uniforms {
+    /// True when no effect would change a pixel beyond zoom and lean, so the short shader does.
+    pub fn camera_only(&self) -> bool {
+        let zero = |v: &[f32]| v.iter().all(|x| *x == 0.0);
+        self.color == [1.0, 1.0, 0.0, 0.0]
+            && self.grade == [1.0, 0.0, 0.0, 0.0]
+            && zero(&[self.mouse[2], self.fx[0], self.fx[1], self.fx[2], self.extra[0]])
+            && zero(&self.sky)
+            && zero(&self.cam[1..])
+            && zero(&[self.rect[2], self.trect[2]])
+            && self.ripple.iter().all(|r| r[3] == 0.0)
+    }
+}
+
 struct Picture {
     texture: ID3D11Texture2D,
     view: ID3D11ShaderResourceView,
@@ -51,6 +65,7 @@ pub struct Stage {
     output: ID3D11RenderTargetView,
     vertex: ID3D11VertexShader,
     pixel: ID3D11PixelShader,
+    plain: ID3D11PixelShader,
     constants: ID3D11Buffer,
     sampler: ID3D11SamplerState,
     photo: Option<Picture>,
@@ -124,9 +139,10 @@ impl Stage {
             };
             let mut output = None;
             device.CreateRenderTargetView(&surface, None, Some(&mut output))?;
-            let (mut vertex, mut pixel) = (None, None);
+            let (mut vertex, mut pixel, mut plain) = (None, None, None);
             device.CreateVertexShader(&compile(s!("vs"), s!("vs_4_0"))?, None, Some(&mut vertex))?;
             device.CreatePixelShader(&compile(s!("ps"), s!("ps_4_0"))?, None, Some(&mut pixel))?;
+            device.CreatePixelShader(&compile(s!("ps_plain"), s!("ps_4_0"))?, None, Some(&mut plain))?;
             let mut constants = None;
             let description = D3D11_BUFFER_DESC {
                 ByteWidth: size_of::<Uniforms>() as u32,
@@ -152,6 +168,7 @@ impl Stage {
                 output: output.expect("set on success"),
                 vertex: vertex.expect("set on success"),
                 pixel: pixel.expect("set on success"),
+                plain: plain.expect("set on success"),
                 constants: constants.expect("set on success"),
                 sampler: sampler.expect("set on success"),
                 photo: None,
@@ -234,7 +251,7 @@ impl Stage {
             c.RSSetViewports(Some(&[port]));
             c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             c.VSSetShader(&self.vertex, None);
-            c.PSSetShader(&self.pixel, None);
+            c.PSSetShader(if uniforms.camera_only() { &self.plain } else { &self.pixel }, None);
             c.PSSetConstantBuffers(0, Some(&[Some(self.constants.clone())]));
             c.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
             let views = [&self.photo, &self.face, &self.words].map(|p| p.as_ref().map(|p| p.view.clone()));

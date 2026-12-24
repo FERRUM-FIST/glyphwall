@@ -9,7 +9,7 @@ use glyphwall_win::shell;
 
 /// Narrower windows than this drop the name beside the logo and the words about the state.
 const ROOMY: f32 = 1120.0;
-const DONATE: &str = "https://buymeacoffee.com/asimhassanop";
+const DONATE: &str = "https://buymeacoffee.com/ferrumfist";
 
 impl App {
     pub fn top_bar(&mut self, ui: &mut Ui, now: &Snapshot) {

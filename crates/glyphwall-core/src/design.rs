@@ -65,6 +65,27 @@ impl Font {
     ];
 }
 
+/// How the clock is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ClockStyle {
+    /// Digits of clear glass that bend the picture behind them.
+    #[default]
+    Glass,
+    Neon,
+    Shine,
+    Plain,
+}
+
+impl ClockStyle {
+    /// `(style, name in the file, label)`, in the order the shader numbers them.
+    pub const ALL: [(ClockStyle, &'static str, &'static str); 4] = [
+        (ClockStyle::Glass, "glass", "Liquid glass"),
+        (ClockStyle::Neon, "neon", "Neon pulse"),
+        (ClockStyle::Shine, "shine", "Light sweep"),
+        (ClockStyle::Plain, "plain", "Plain"),
+    ];
+}
+
 /// One name, range and default for every number, so reading, writing and the editor agree.
 macro_rules! numbers {
     ($(($field:ident, $low:expr, $high:expr, $start:expr),)*) => {
@@ -76,6 +97,7 @@ macro_rules! numbers {
             pub particle_color: u32,
             pub clock: Spot,
             pub clock_color: u32,
+            pub clock_style: ClockStyle,
             pub date: bool,
             pub seconds: bool,
             /// A twelve-hour clock.
@@ -96,6 +118,7 @@ macro_rules! numbers {
                     particle_color: 0xff_ff_ff,
                     clock: Spot::Off,
                     clock_color: 0xff_ff_ff,
+                    clock_style: ClockStyle::default(),
                     date: true,
                     seconds: false,
                     half_day: false,
@@ -180,6 +203,9 @@ impl Design {
                 "half_day" => d.half_day = value == "true",
                 "font" => d.font = Font::ALL.iter().find(|f| f.1 == value).map_or(d.font, |f| f.0),
                 "text" => d.text = value.chars().take(80).collect(),
+                "clock_style" => {
+                    d.clock_style = ClockStyle::ALL.iter().find(|s| s.1 == value).map_or(d.clock_style, |s| s.0)
+                }
                 _ => {}
             }
         }
@@ -194,7 +220,7 @@ impl Design {
         let line: String = self.text.chars().filter(|c| !c.is_control()).collect();
         out + &format!(
             "particle_color = #{:06x}\nclock = {}\nclock_color = #{:06x}\ndate = {}\nseconds = {}\n\
-             half_day = {}\nfont = {}\ntext = {line}\ntext_at = {}\ntext_color = #{:06x}\n",
+             half_day = {}\nfont = {}\nclock_style = {}\ntext = {line}\ntext_at = {}\ntext_color = #{:06x}\n",
             self.particle_color,
             self.clock.id(),
             self.clock_color,
@@ -202,6 +228,7 @@ impl Design {
             self.seconds,
             self.half_day,
             Font::ALL[self.font as usize].1,
+            ClockStyle::ALL[self.clock_style as usize].1,
             self.text_at.id(),
             self.text_color,
         )
@@ -226,6 +253,7 @@ impl Design {
         [d.drift, d.flow, d.glow, d.rays, d.sweep, d.dust, d.snow, d.rain, d.fireflies, d.grain]
             .iter()
             .any(|v| *v > 0.0)
+            || (d.clock != Spot::Off && d.clock_style != ClockStyle::Plain)
     }
 
     /// The reactions for a picture or video that has no scene of its own.
@@ -257,6 +285,7 @@ impl Design {
             clock: self.clock,
             clock_size: self.clock_size,
             clock_color: self.clock_color,
+            clock_style: self.clock_style,
             date: self.date,
             seconds: self.seconds,
             half_day: self.half_day,
@@ -361,7 +390,7 @@ mod tests {
 
     #[test]
     fn presets_change_the_look_and_keep_the_layout() {
-        let mine = Design { zoom: 1.5, clock: Spot::Top, text: "hi".into(), ..Default::default() };
+        let mine = Design { zoom: 1.5, clock: Spot::Top, clock_style: ClockStyle::Plain, text: "hi".into(), ..Default::default() };
         for name in Design::PRESETS {
             let d = mine.preset(name);
             assert_eq!((d.zoom, d.clock, d.text.as_str()), (1.5, Spot::Top, "hi"), "{name}");

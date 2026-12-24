@@ -7,7 +7,7 @@ use crate::theme::{self, Key};
 use crate::view::View;
 use eframe::egui::*;
 use glyphwall_core::config::{Plain, Wallpaper};
-use glyphwall_core::design::{self, Design, Font, Spot, EXTENSION};
+use glyphwall_core::design::{self, ClockStyle, Design, Font, Spot, EXTENSION};
 use glyphwall_player::Live;
 use glyphwall_win::tray;
 use std::path::{Path, PathBuf};
@@ -269,6 +269,17 @@ impl App {
             Tab::Text => {
                 place(ui, "Clock", &mut d.clock);
                 if d.clock != Spot::Off {
+                    let label = ui.label("Clock style");
+                    ComboBox::from_id_salt("clock style")
+                        .selected_text(ClockStyle::ALL[d.clock_style as usize].2)
+                        .width(ui.available_width())
+                        .show_ui(ui, |ui| {
+                            for (style, _, name) in ClockStyle::ALL {
+                                ui.selectable_value(&mut d.clock_style, style, name);
+                            }
+                        })
+                        .response
+                        .labelled_by(label.id);
                     theme::slider(ui, "Clock size", &mut d.clock_size, 0.5..=2.5, percent);
                     color(ui, "Clock colour", &mut d.clock_color);
                     flip(ui, "Show the date", &mut d.date);

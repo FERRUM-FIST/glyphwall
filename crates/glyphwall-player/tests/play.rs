@@ -2,7 +2,7 @@
 #![cfg(windows)]
 
 
-use glyphwall_core::design::{Design, Spot};
+use glyphwall_core::design::{ClockStyle, Design, Spot};
 use glyphwall_core::mouse::Mouse;
 use glyphwall_player::{Live, Pointer, Stage, VideoEvent};
 use std::path::Path;
@@ -88,6 +88,30 @@ fn every_effect_draws_and_keeps_moving() {
             assert!(live.step(None).unwrap(), "{name} moves");
             assert!(live.stage.read().unwrap() != first, "{name} looks different later");
         }
+    }
+}
+
+#[test]
+fn each_clock_style_looks_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let picture = dir.path().join("p.png");
+    image::RgbaImage::from_fn(320, 180, |x, y| image::Rgba([(x % 64) as u8 * 3, (y % 32) as u8 * 5, 90, 255]))
+        .save(&picture)
+        .unwrap();
+    let mut seen: Vec<Vec<u8>> = Vec::new();
+    for (clock_style, name, _) in ClockStyle::ALL {
+        let design = Design { clock: Spot::Center, clock_style, clock_size: 2.0, ..Default::default() };
+        assert_eq!(design.moves(), clock_style != ClockStyle::Plain, "{name}");
+        assert_eq!(Design::parse(&design.text()).clock_style, clock_style, "{name}");
+        let mut live = Live::edit(Stage::new(None, ROOM).unwrap(), &picture, design, |_| {}).unwrap();
+        assert!(live.step(None).unwrap());
+        let image = live.stage.read().unwrap();
+        assert!(seen.iter().all(|other| *other != image), "{name} is like another");
+        if let Some(out) = std::env::var_os("GLYPHWALL_SHOTS") {
+            let shot = image::RgbaImage::from_raw(ROOM.0, ROOM.1, image.clone()).unwrap();
+            shot.save(std::path::Path::new(&out).join(format!("clock-{name}.png"))).unwrap();
+        }
+        seen.push(image);
     }
 }
 

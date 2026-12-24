@@ -4,7 +4,7 @@
 use crate::stage::Uniforms;
 use crate::{face, Picture, Stage, Video, VideoEvent};
 use glyphwall_core::config::Plain;
-use glyphwall_core::design::{Design, Spot};
+use glyphwall_core::design::{ClockStyle, Design, Spot};
 use glyphwall_core::mouse::Mouse;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -241,12 +241,13 @@ impl Live {
             _ => (0.95 - fw, 0.9 - fh, 1),
         };
         let font = self.design.font;
-        let key = format!("{lines:?}|{font:?}|{align}|{size:?}");
+        let thick = clock && self.design.clock_style == ClockStyle::Glass;
+        let key = format!("{lines:?}|{font:?}|{align}|{size:?}|{thick}");
         let drawn = if clock { &mut self.face } else { &mut self.words };
         let changed = *drawn != key;
         if changed {
             *drawn = key;
-            let pixels = face::draw(size, lines, font, align).map_err(|e| e.to_string())?;
+            let pixels = face::draw(size, lines, font, align, thick).map_err(|e| e.to_string())?;
             match clock {
                 true => self.stage.set_face(size, &pixels),
                 false => self.stage.set_words(size, &pixels),
@@ -298,7 +299,7 @@ impl Live {
             fx: [d.flow, d.dust, d.glow, d.ripples],
             sky: [d.rain, d.snow, d.fireflies, d.rays],
             cam: [d.zoom, d.pan_x, d.pan_y, d.drift],
-            extra: [d.sweep, 0.0, 0.0, 0.0],
+            extra: [d.sweep, d.clock_style as u8 as f32, 0.0, 0.0],
             tint: rgb(self.tint),
             air: rgb(d.particle_color),
             rect: [0.0; 4],
