@@ -175,6 +175,10 @@ impl Live {
         }
     }
 
+    pub fn is_video(&self) -> bool {
+        matches!(self.source, Source::Video(_))
+    }
+
     /// True when the pointer matters, so it is worth watching.
     pub fn reacts(&self) -> bool {
         let d = self.effects();

@@ -79,8 +79,14 @@ fn main() -> ExitCode {
     };
     let first = SingleInstance::acquire("GlyphWallWindow");
     // A second start shows the window that is already open, unless it brings a file along.
-    if first.is_none() && args.file.is_none() && shell::focus_window(TITLE) {
-        return ExitCode::SUCCESS;
+    if first.is_none() && args.file.is_none() {
+        // Two clicks on the tray start two at once, so give the first a moment to show its window.
+        for _ in 0..50 {
+            if shell::focus_window(TITLE) {
+                return ExitCode::SUCCESS;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
     }
     monitors::enable_dpi_awareness();
     let monitors = monitors::all();
