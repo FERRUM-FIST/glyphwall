@@ -13,6 +13,12 @@ When nobody can see the desktop, nothing is drawn at all.
 
 ![Turning a picture into a letter wallpaper](assets/screenshot.png)
 
+## Download
+
+**[Get the latest release](https://github.com/FERRUM-FIST/glyphwall/releases/latest)** for Windows 11 (64-bit). Unzip it, run
+`glyphwalld.exe`, and open GlyphWall from the tray. The programs are not code-signed, so if Windows SmartScreen
+warns you, choose **More info**, then **Run anyway**.
+
 ## Build
 
 For Windows 11. Needs Rust 1.95 or newer with the MSVC toolchain, and nothing else: shaders are compiled
