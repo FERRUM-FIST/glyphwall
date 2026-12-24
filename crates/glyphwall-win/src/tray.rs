@@ -256,6 +256,14 @@ pub fn show_error(text: &str) {
     unsafe { MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONWARNING) };
 }
 
+/// Tells something and waits until it is closed; `warning` picks the icon.
+pub fn show_message(title: &str, text: &str, warning: bool) {
+    let (text, title) = (wide(text), wide(title));
+    let icon = if warning { MB_ICONWARNING } else { MB_ICONINFORMATION };
+    // SAFETY: NUL-terminated strings that outlive the call.
+    unsafe { MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | icon) };
+}
+
 /// Opens a folder in Explorer.
 pub fn open_folder(path: &Path) {
     let (verb, path) = (wide("open"), wide(path));

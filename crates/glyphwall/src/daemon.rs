@@ -173,6 +173,12 @@ pub fn status(watch: bool) -> Result {
 }
 
 pub fn stop() -> Result {
+    stop_quietly()?;
+    println!("GlyphWall stopped; desktop restored.");
+    Ok(())
+}
+
+pub fn stop_quietly() -> Result {
     command("stop")?;
     let deadline = Instant::now() + TIMEOUT;
     while is_running() {
@@ -181,6 +187,5 @@ pub fn stop() -> Result {
         }
         sleep(Duration::from_millis(20));
     }
-    println!("GlyphWall stopped; desktop restored.");
     Ok(())
 }

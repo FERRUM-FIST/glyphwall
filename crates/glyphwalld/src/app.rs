@@ -14,6 +14,7 @@ use glyphwall_core::meter::FpsMeter;
 use glyphwall_core::policy::{PauseReason, PowerState, Signals, StateMachine};
 use glyphwall_core::{Effect, Interaction, Player, Reader};
 use glyphwall_render::{FrameInput, Renderer, Scene};
+use glyphwall_core::update::updatable;
 use glyphwall_win::autostart::Autostart;
 use glyphwall_win::desktop::Desktop;
 use glyphwall_win::events::{self, Controller, Event};
@@ -40,6 +41,9 @@ const DISPLAY_SETTLE: Duration = Duration::from_millis(400);
 /// After this long behind a game, a lock screen or a dark monitor, all GPU memory is given back.
 const RELEASE_AFTER: Duration = Duration::from_secs(20);
 const TOOLTIP_INTERVAL: Duration = Duration::from_secs(1);
+/// Not at once after sign-in, when the network may not be there yet and much else is starting.
+const UPDATE_FIRST: Duration = Duration::from_secs(120);
+const UPDATE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 /// The shader clock wraps here, before `f32` seconds lose sub-frame precision.
 const CLOCK_WRAP: f64 = 8192.0;
 const MAX_RETRY: Duration = Duration::from_secs(30);
@@ -128,6 +132,8 @@ pub struct App {
     retry_delay: Duration,
     release_at: Option<Instant>,
     tooltip_until: Option<Instant>,
+    /// When to look for a newer release; `None` for a copy built from source.
+    next_update: Option<Instant>,
     next_tooltip: Option<Instant>,
     /// Draw even if nothing changed: new scene, new windows or a dropped frame.
     redraw: bool,
@@ -176,6 +182,7 @@ impl App {
             retry_delay: Duration::from_secs(1),
             release_at: None,
             tooltip_until: None,
+            next_update: install_folder().filter(|f| updatable(f)).map(|_| now + UPDATE_FIRST),
             next_tooltip: None,
             redraw: true,
             shown: false,
@@ -228,6 +235,14 @@ impl App {
             let more = self.tooltip_until.is_some_and(|t| t > now);
             self.next_tooltip = more.then(|| now + TOOLTIP_INTERVAL);
         }
+        if due(self.next_update, now) {
+            self.next_update = Some(now + UPDATE_EVERY);
+            if self.config.auto_update {
+                if let Err(e) = update(&[]) {
+                    log::write(&e);
+                }
+            }
+        }
         self.feed_players();
         self.deadline()
     }
@@ -253,6 +268,7 @@ impl App {
             self.machine.wake_at(),
             self.release_at,
             self.next_tooltip,
+            self.next_update,
             self.rebuild_at.filter(|_| self.may_present()),
             self.next_tick.filter(|_| self.may_tick()),
         ]
@@ -905,6 +921,7 @@ impl App {
             autostart: std::env::current_exe().is_ok_and(|exe| Autostart::default().is_enabled(&exe)),
             pause_key: self.hotkeys.is_active(HOTKEY_PAUSE),
             next_key: self.hotkeys.is_active(HOTKEY_NEXT),
+            updatable: self.next_update.is_some(),
         };
         let screens: Vec<_> = (0..self.monitors.len())
             .map(|i| (self.monitors[i].label(i), self.wallpaper_on(i).clone()))
@@ -956,6 +973,11 @@ impl App {
                 config.hotkeys = !config.hotkeys;
                 self.apply_config(config)
             }
+            Choice::ToggleAutoUpdate => {
+                config.auto_update = !config.auto_update;
+                self.apply_config(config)
+            }
+            Choice::CheckUpdate => update(&["--say"]),
             Choice::Effect(effect) => self.apply_config(Config { effect, ..config }),
             Choice::EffectPause(effect_secs) => {
                 self.apply_config(Config { effect_secs, ..config })
@@ -1084,6 +1106,24 @@ fn helper(args: &[&str]) -> Result<(), String> {
         .and_then(|exe| std::process::Command::new(exe).args(args).spawn())
         .map(drop)
         .map_err(|e| e.to_string())
+}
+
+fn install_folder() -> Option<std::path::PathBuf> {
+    std::env::current_exe().ok()?.parent().map(Path::to_path_buf)
+}
+
+/// `glyphwall update` does the work in a process of its own, so none of it stays in the daemon.
+fn update(args: &[&str]) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("glyphwall.exe");
+    std::process::Command::new(&exe)
+        .arg("update")
+        .args(args)
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map(drop)
+        .map_err(|e| format!("the updater could not be started: {e}"))
 }
 
 /// The settings window is a program of its own: closing it gives back everything it used.

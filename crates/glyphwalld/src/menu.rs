@@ -17,6 +17,8 @@ const AUTOSTART: u16 = 7;
 const HOTKEYS: u16 = 8;
 const WINDOW: u16 = 9;
 const RULE: u16 = 10;
+const AUTO_UPDATE: u16 = 15;
+const CHECK_UPDATE: u16 = 16;
 const FPS: u16 = 20;
 const CELL: u16 = 40;
 const ADD: u16 = 60;
@@ -49,6 +51,8 @@ pub enum Choice {
     NextWallpaper,
     ToggleAutostart,
     ToggleHotkeys,
+    ToggleAutoUpdate,
+    CheckUpdate,
     Fps(u32),
     CellSize(u16),
     Effect(Effect),
@@ -67,6 +71,8 @@ pub struct State {
     /// Whether the pause and next shortcuts are really ours.
     pub pause_key: bool,
     pub next_key: bool,
+    /// A downloaded release, which can replace itself.
+    pub updatable: bool,
 }
 
 /// The files in the library, sorted, plus those on a screen that live elsewhere.
@@ -242,6 +248,12 @@ impl Menu {
             Item::Submenu { label: "Mouse effect".into(), items: mouse },
             Item::check(HOTKEYS, hotkeys, config.hotkeys),
             Item::check(AUTOSTART, "Start with Windows", state.autostart),
+        ]);
+        if state.updatable {
+            items.push(Item::check(AUTO_UPDATE, "Update automatically", config.auto_update));
+            items.push(Item::action(CHECK_UPDATE, "Check for updates"));
+        }
+        items.extend([
             Item::Separator,
             Item::action(NEXT, with_key("Next wallpaper", config.hotkey_next, state.next_key)),
             Item::action(PAUSE, with_key(pause, config.hotkey_pause, state.pause_key)),
@@ -261,6 +273,8 @@ impl Menu {
             AUTOSTART => Choice::ToggleAutostart,
             HOTKEYS => Choice::ToggleHotkeys,
             WINDOW => Choice::OpenWindow,
+            AUTO_UPDATE => Choice::ToggleAutoUpdate,
+            CHECK_UPDATE => Choice::CheckUpdate,
             RULE..FPS => Choice::ToggleRule(index(RULE)),
             FPS..CELL => Choice::Fps(*FPS_CAPS.get(index(FPS))?),
             EFFECT..EFFECT_PAUSE => Choice::Effect(Effect::ALL.get(index(EFFECT))?.0),
@@ -314,7 +328,7 @@ mod tests {
             fps: 24,
             ..Config::default()
         };
-        let state = State { user_paused: true, autostart: true, pause_key: true, next_key: false };
+        let state = State { user_paused: true, autostart: true, pause_key: true, next_key: false, updatable: true };
         let menu = Menu::build(&config, &paths, state, &["Active".into()], &[]);
         let next = following(&config.wallpaper, &config, &paths);
         let screens = [("Left".to_owned(), Wallpaper::Builtin("rain")), ("Right".to_owned(), config.wallpaper.clone())];
@@ -331,7 +345,7 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), actions.len());
         let checked: Vec<_> = actions.iter().filter(|a| a.2).map(|a| a.1.as_str()).collect();
-        for label in ["x", "24 FPS", "Normal (16 px)", "Every 30 seconds", "Start with Windows"] {
+        for label in ["x", "24 FPS", "Normal (16 px)", "Every 30 seconds", "Start with Windows", "Update automatically"] {
             assert!(checked.contains(&label), "{label} is not checked");
         }
         let labels: Vec<_> = actions.iter().map(|a| a.1.as_str()).collect();

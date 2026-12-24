@@ -2,6 +2,7 @@
 
 mod convert;
 mod daemon;
+mod update;
 
 use clap::{Parser, Subcommand};
 use glyphwall_core::cache::Cache;
@@ -109,6 +110,8 @@ enum Command {
         #[arg(long, global = true)]
         cache_dir: Option<PathBuf>,
     },
+    /// Install the newest release, as the daemon does once a day
+    Update(update::UpdateArgs),
     /// Repaint the desktop, should anything ever be left behind
     Restore,
 }
@@ -219,6 +222,7 @@ fn run(command: Command) -> Result {
             let dir = cache_dir.unwrap_or_else(|| paths.cache());
             manage_cache(action, dir, config.cache_max_mb)
         }
+        Command::Update(args) => update::run(&args, &paths),
         Command::Restore => {
             desktop::restore();
             println!("Desktop repainted.");

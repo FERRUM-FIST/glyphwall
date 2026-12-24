@@ -8,6 +8,7 @@ use std::{env, io};
 use windows_sys::Win32::Foundation::{
     CloseHandle, GetLastError, SetHandleInformation, ERROR_ALREADY_EXISTS, HANDLE, HANDLE_FLAG_INHERIT,
 };
+use windows_sys::Win32::Security::Cryptography::{BCryptHash, BCRYPT_SHA256_ALG_HANDLE};
 use windows_sys::Win32::System::ProcessStatus::{
     K32EmptyWorkingSet, K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX,
 };
@@ -37,6 +38,20 @@ impl Drop for SingleInstance {
         // SAFETY: closing our own handle once.
         unsafe { CloseHandle(self.0) };
     }
+}
+
+/// The SHA-256 of `data` as 64 lower-case hex digits, computed by Windows.
+pub fn sha256(data: &[u8]) -> io::Result<String> {
+    let length = u32::try_from(data.len()).map_err(|_| io::Error::other("too large to check"))?;
+    let mut sum = [0u8; 32];
+    // SAFETY: the ready-made SHA-256 provider; both buffers are passed with their lengths.
+    let status = unsafe {
+        BCryptHash(BCRYPT_SHA256_ALG_HANDLE, null(), 0, data.as_ptr(), length, sum.as_mut_ptr(), 32)
+    };
+    if status != 0 {
+        return Err(io::Error::other(format!("Windows could not check the file ({status:#x})")));
+    }
+    Ok(sum.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -118,5 +133,14 @@ pub fn wait_for_exit(pid: u32) -> bool {
         GetExitCodeProcess(process, &mut code);
         CloseHandle(process);
         code == 0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_checksum_is_sha_256() {
+        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert_eq!(super::sha256(b"abc").unwrap(), abc);
     }
 }

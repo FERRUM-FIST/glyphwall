@@ -111,6 +111,8 @@ pub struct Config {
     pub hotkey_pause: Option<Hotkey>,
     pub hotkey_next: Option<Hotkey>,
     pub cache_max_mb: u64,
+    /// A downloaded release looks for a newer one once a day and installs it.
+    pub auto_update: bool,
 }
 
 impl Default for Config {
@@ -133,6 +135,7 @@ impl Default for Config {
             hotkey_pause: Some(Hotkey::new(CTRL | ALT | SHIFT, b'P')),
             hotkey_next: Some(Hotkey::new(CTRL | ALT | SHIFT, b'N')),
             cache_max_mb: DEFAULT_CACHE_MB,
+            auto_update: true,
         }
     }
 }
@@ -211,6 +214,7 @@ impl Config {
             "hotkeys" => put(&mut self.hotkeys, flag),
             "hotkey_pause" => put(&mut self.hotkey_pause, hotkey()),
             "hotkey_next" => put(&mut self.hotkey_next, hotkey()),
+            "auto_update" => put(&mut self.auto_update, flag),
             "cache_max_mb" => put(&mut self.cache_max_mb, value.parse().ok()),
             _ => false,
         }
@@ -272,6 +276,8 @@ impl std::fmt::Display for Config {
                 None => writeln!(f, "hotkey_{name} = none")?,
             }
         }
+        writeln!(f, "# auto_update: fetch and install new releases from GitHub, once a day")?;
+        writeln!(f, "auto_update = {}", self.auto_update)?;
         writeln!(f, "cache_max_mb = {}", self.cache_max_mb)
     }
 }
@@ -382,6 +388,7 @@ mod tests {
     #[test]
     fn round_trips() {
         let config = Config {
+            auto_update: false,
             wallpaper: Wallpaper::File(r"C:\My Walls\a = b.gwall".into()),
             screens: vec![
                 ("GSM5B08#5&2e1a&0&UID4352".into(), Wallpaper::Builtin("rain")),

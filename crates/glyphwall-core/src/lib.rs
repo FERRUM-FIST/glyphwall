@@ -20,6 +20,7 @@ pub mod policy;
 pub mod reader;
 pub mod rle;
 pub mod shapes;
+pub mod update;
 pub mod writer;
 
 pub use hotkey::Hotkey;

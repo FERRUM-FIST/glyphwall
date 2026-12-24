@@ -19,6 +19,14 @@ When nobody can see the desktop, nothing is drawn at all.
 `glyphwalld.exe`, and open GlyphWall from the tray. The programs are not code-signed, so if Windows SmartScreen
 warns you, choose **More info**, then **Run anyway**.
 
+From 1.1.0 on, a downloaded copy keeps itself up to date: once a day it asks GitHub for a newer release, checks
+the download against its SHA-256 and swaps the programs, restarting the wallpaper. Untick **Update
+automatically** in the tray menu to stop that, or run `glyphwall update` by hand. Copies built from source are
+never replaced.
+
+To publish a release: raise `version` in `Cargo.toml`, run `powershell -File tools\release.ps1`, and attach the
+zip and `latest.txt` it names to a GitHub release tagged `v<version>`.
+
 ## Build
 
 For Windows 11. Needs Rust 1.95 or newer with the MSVC toolchain, and nothing else: shaders are compiled

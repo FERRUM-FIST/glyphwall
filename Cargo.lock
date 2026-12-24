@@ -1330,7 +1330,7 @@ dependencies = [
 
 [[package]]
 name = "glyphwall"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "clap",
  "glyphwall-convert",
@@ -1342,7 +1342,7 @@ dependencies = [
 
 [[package]]
 name = "glyphwall-convert"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "glyphwall-core",
  "image",
@@ -1352,7 +1352,7 @@ dependencies = [
 
 [[package]]
 name = "glyphwall-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "crc32fast",
  "memmap2",
@@ -1362,7 +1362,7 @@ dependencies = [
 
 [[package]]
 name = "glyphwall-player"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "glyphwall-core",
  "glyphwall-win",
@@ -1374,7 +1374,7 @@ dependencies = [
 
 [[package]]
 name = "glyphwall-render"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "bytemuck",
  "glyphwall-core",
@@ -1390,7 +1390,7 @@ dependencies = [
 
 [[package]]
 name = "glyphwall-ui"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "base64",
  "eframe",
@@ -1408,7 +1408,7 @@ dependencies = [
 
 [[package]]
 name = "glyphwall-win"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "glyphwall-core",
  "windows-sys 0.61.2",
@@ -1416,7 +1416,7 @@ dependencies = [
 
 [[package]]
 name = "glyphwalld"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "glyphwall-core",
  "glyphwall-render",
