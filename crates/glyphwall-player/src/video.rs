@@ -1,6 +1,7 @@
-//! A looping, silent video, decoded by the media engine into a texture of ours.
+//! A looping video, silent unless asked otherwise, decoded by the media engine into a texture of ours.
 
 use crate::{cover, Stage};
+use glyphwall_core::config::Tune;
 use std::path::Path;
 use windows::core::{Interface, Result, BSTR};
 use windows::Win32::Foundation::RECT;
@@ -39,7 +40,12 @@ pub struct Video {
 impl Video {
     /// Starts decoding on the stage's graphics device. `tell` is called from a thread of Windows'
     /// choosing.
-    pub fn new(stage: &Stage, path: &Path, tell: impl Fn(VideoEvent) + Send + Sync + 'static) -> Result<Self> {
+    pub fn new(
+        stage: &Stage,
+        path: &Path,
+        tune: Tune,
+        tell: impl Fn(VideoEvent) + Send + Sync + 'static,
+    ) -> Result<Self> {
         // SAFETY: standard media engine setup; every object outlives the calls that use it.
         unsafe {
             // A window thread has chosen its own kind already, which serves as well.
@@ -60,9 +66,14 @@ impl Video {
 
             let factory: IMFMediaEngineClassFactory =
                 CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)?;
-            let engine: IMFMediaEngineEx =
-                factory.CreateInstance(MF_MEDIA_ENGINE_FORCEMUTE.0 as u32, &attributes)?.cast()?;
-            engine.SetMuted(true)?;
+            // A silent one is told before it starts, so that no sound is decoded at all.
+            let flags = if tune.volume == 0 { MF_MEDIA_ENGINE_FORCEMUTE.0 as u32 } else { 0 };
+            let engine: IMFMediaEngineEx = factory.CreateInstance(flags, &attributes)?.cast()?;
+            engine.SetMuted(tune.volume == 0)?;
+            engine.SetVolume(f64::from(tune.volume) / 100.0)?;
+            let rate = f64::from(tune.speed) / 100.0;
+            engine.SetDefaultPlaybackRate(rate)?;
+            engine.SetPlaybackRate(rate)?;
             engine.SetLoop(true)?;
             engine.SetAutoPlay(true)?;
             engine.SetSource(&BSTR::from(path.as_os_str().to_string_lossy().as_ref()))?;

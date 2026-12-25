@@ -1,4 +1,4 @@
-//! `glyphwall-player FILE SCREEN [MOUSE [COLOR [FPS]]]`: shows one picture, video or editor scene behind
+//! `glyphwall-player FILE SCREEN [MOUSE [COLOR [FPS [SPEED FLIP VOLUME]]]]`: shows one picture, video or editor scene behind
 //! the desktop icons of one screen. The daemon writes `play`, `pause`, `mouse NAME COLOR` and `fps N`
 //! to its input; when that input closes, because the daemon stopped or crashed, the player takes its window
 //! away and ends.
@@ -21,7 +21,7 @@ fn main() {}
 
 #[cfg(windows)]
 mod play {
-    use glyphwall_core::config::parse_color;
+    use glyphwall_core::config::{parse_color, Tune};
     use glyphwall_core::mouse::Mouse;
     use glyphwall_player::{Live, Pointer, Stage, VideoEvent};
     use glyphwall_win::desktop::Desktop;
@@ -63,6 +63,10 @@ mod play {
         };
         let first = mouse(&word("all"), &word("auto"));
         let fps = word("60").parse().unwrap_or(60);
+        let speed = word("100").parse().unwrap_or(100);
+        let flip = word("false") == "true";
+        let volume = word("0").parse().unwrap_or(0);
+        let tune = Tune::new(speed, flip, volume).unwrap_or_default();
         monitors::enable_dpi_awareness();
         // Not the efficiency mode the daemon uses: it makes timers late, which shows as stutter.
         let monitor = monitors::all()
@@ -113,7 +117,7 @@ mod play {
                 post(Told::Failed, &tell);
             }
         };
-        let mut live = Live::open(stage, &file, first.0, first.1, video)?;
+        let mut live = Live::open(stage, &file, first.0, first.1, tune, video)?;
         live.set_fps(fps);
 
         let pointer = || {

@@ -71,6 +71,19 @@ enum Command {
         #[arg(long, conflicts_with = "programs")]
         none: bool,
     },
+    /// Change how one picture or video is played
+    Tune {
+        file: PathBuf,
+        /// Percent of its own speed, 25 to 200
+        #[arg(long, value_parser = clap::value_parser!(u16).range(25..=200))]
+        speed: Option<u16>,
+        /// Mirror it left to right
+        #[arg(long, value_enum)]
+        flip: Option<daemon::Switch>,
+        /// Percent; 0 = silent
+        #[arg(long, value_parser = clap::value_parser!(u8).range(0..=100))]
+        volume: Option<u8>,
+    },
     /// Freeze the wallpaper
     Pause,
     /// Continue after a pause
@@ -225,6 +238,7 @@ fn run(command: Command) -> Result {
             }
             Ok(())
         }
+        Command::Tune { file, speed, flip, volume } => daemon::tune(&paths, &file, speed, flip, volume),
         Command::Keep => daemon::command("keep").map(drop),
         Command::Revert => daemon::command("revert").map(drop),
         Command::Next => daemon::command("next").map(drop),

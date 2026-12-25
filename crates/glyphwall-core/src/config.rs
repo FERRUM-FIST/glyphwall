@@ -81,6 +81,39 @@ impl std::fmt::Display for Wallpaper {
     }
 }
 
+/// How one picture or video is played.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tune {
+    /// Percent of its own speed, 25 to 200.
+    pub speed: u16,
+    /// Mirrored left to right.
+    pub flip: bool,
+    /// Percent; zero: silent, and no sound is decoded.
+    pub volume: u8,
+}
+
+impl Default for Tune {
+    fn default() -> Self {
+        Self { speed: 100, flip: false, volume: 0 }
+    }
+}
+
+impl Tune {
+    pub fn new(speed: u16, flip: bool, volume: u8) -> Option<Self> {
+        ((25..=200).contains(&speed) && volume <= 100).then_some(Self { speed, flip, volume })
+    }
+
+    /// `speed,flip,volume,file`: the file last, as it may hold commas.
+    fn parse(s: &str) -> Option<(PathBuf, Self)> {
+        let mut parts = s.splitn(4, ',');
+        let speed = parts.next()?.trim().parse().ok()?;
+        let flip = parts.next()?.trim().parse().ok()?;
+        let volume = parts.next()?.trim().parse().ok()?;
+        let file = parts.next()?.trim();
+        Some((PathBuf::from(file), Self::new(speed, flip, volume)?)).filter(|_| !file.is_empty())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
     /// For every screen without one of its own.
@@ -122,6 +155,8 @@ pub struct Config {
     pub pause_sound: bool,
     /// Rest while one of these is in front: file names such as `game.exe`.
     pub pause_apps: Vec<String>,
+    /// Pictures and videos that are not played as they come.
+    pub tunes: Vec<(PathBuf, Tune)>,
 }
 
 impl Default for Config {
@@ -150,6 +185,7 @@ impl Default for Config {
             playlist: Vec::new(),
             pause_sound: false,
             pause_apps: Vec::new(),
+            tunes: Vec::new(),
         }
     }
 }
@@ -175,6 +211,17 @@ impl Config {
 
     pub fn wallpaper_on(&self, screen: &str) -> &Wallpaper {
         self.screens.iter().find(|(id, _)| id == screen).map_or(&self.wallpaper, |(_, w)| w)
+    }
+
+    pub fn tune(&self, file: &Path) -> Tune {
+        self.tunes.iter().find(|(f, _)| f == file).map_or_else(Tune::default, |t| t.1)
+    }
+
+    pub fn set_tune(&mut self, file: &Path, tune: Tune) {
+        self.tunes.retain(|(f, _)| f != file);
+        if tune != Tune::default() {
+            self.tunes.push((file.to_path_buf(), tune));
+        }
     }
 
     /// Changes one screen, or with `None` all of them.
@@ -229,6 +276,7 @@ impl Config {
             "hotkey_pause" => put(&mut self.hotkey_pause, hotkey()),
             "hotkey_next" => put(&mut self.hotkey_next, hotkey()),
             "auto_update" => put(&mut self.auto_update, flag),
+            "tune" => Tune::parse(value).map(|(file, tune)| self.set_tune(&file, tune)).is_some(),
             "pause_sound" => put(&mut self.pause_sound, flag),
             "pause_apps" => put(&mut self.pause_apps, Some(parse_apps(value))),
             "playlist_minutes" => put(&mut self.playlist_minutes, parse_playlist_minutes(value)),
@@ -277,6 +325,9 @@ impl std::fmt::Display for Config {
         writeln!(f, "pause_occluded = {}", self.rules.occluded)?;
         writeln!(f, "pause_battery_saver = {}", self.rules.battery_saver)?;
         writeln!(f, "pause_remote = {}", self.rules.remote)?;
+        for (file, t) in &self.tunes {
+            writeln!(f, "tune = {},{},{},{}", t.speed, t.flip, t.volume, file.display())?;
+        }
         writeln!(f, "pause_sound = {}", self.pause_sound)?;
         writeln!(f, "# pause_apps: programs to rest behind, such as game.exe|obs64.exe")?;
         writeln!(f, "pause_apps = {}", self.pause_apps.join("|"))?;
@@ -463,6 +514,7 @@ mod tests {
             hotkey_pause: Hotkey::parse("win+shift+f9"),
             hotkey_next: None,
             cache_max_mb: 64,
+            tunes: vec![(r"C:\a, b = c.mp4".into(), Tune { speed: 150, flip: true, volume: 40 })],
             pause_sound: true,
             pause_apps: vec!["game.exe".into(), "obs64.exe".into()],
             playlist_minutes: 15,

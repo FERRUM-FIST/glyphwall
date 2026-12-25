@@ -6,7 +6,7 @@ use glyphwall_core::config::{playlist_text, Config, Paths, Wallpaper};
 use glyphwall_win::autostart::Autostart;
 use glyphwall_win::{ipc, process};
 use std::os::windows::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -219,5 +219,27 @@ pub fn playlist(paths: &Paths, names: &[String], every: Option<u32>, shuffle: Op
             println!("Takes turns: {}", wallpaper.name());
         }
     }
+    Ok(())
+}
+
+/// Changes what was given about one file, and says how it is played now.
+pub fn tune(paths: &Paths, file: &Path, speed: Option<u16>, flip: Option<Switch>, volume: Option<u8>) -> Result {
+    let file = std::path::absolute(file)?;
+    if !file.is_file() {
+        return Err(format!("{} does not exist", file.display()).into());
+    }
+    let path = paths.config();
+    let (mut config, _) = Config::load(&path);
+    let mut tune = config.tune(&file);
+    tune.speed = speed.unwrap_or(tune.speed);
+    tune.flip = flip.map_or(tune.flip, |f| matches!(f, Switch::On));
+    tune.volume = volume.unwrap_or(tune.volume);
+    config.set_tune(&file, tune);
+    config.save(&path)?;
+    if is_running() {
+        command("reload")?;
+    }
+    let flip = if tune.flip { "on" } else { "off" };
+    println!("speed {}%, mirrored {flip}, volume {}%", tune.speed, tune.volume);
     Ok(())
 }

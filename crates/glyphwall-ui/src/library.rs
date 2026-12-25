@@ -11,6 +11,7 @@ use eframe::egui::*;
 use glyphwall_core::config::{Plain, Wallpaper};
 use glyphwall_core::design::Design;
 use glyphwall_player::Live;
+use glyphwall_core::config::Tune;
 use glyphwall_core::BUILTINS;
 use glyphwall_win::{shell, tray};
 use std::path::{Path, PathBuf};
@@ -32,6 +33,8 @@ pub struct Gallery {
     looking: Option<Wallpaper>,
     hovered: Option<(Wallpaper, Instant)>,
     view: Option<(Wallpaper, Option<View>)>,
+    /// How the view plays its file.
+    tune: Tune,
 }
 
 /// The picture or video behind a wallpaper that is shown as it is.
@@ -131,10 +134,15 @@ impl App {
         ui.painter().add(shade.as_shape(rect, 20.0));
         ui.painter().rect_filled(rect, 20.0, theme::SCREEN);
         // Pictures, videos and scenes run here as they would on the desktop.
+        // A change of how it is played needs a new view as well.
+        let tune = wallpaper.plain().map_or_else(Tune::default, |p| now.config.tune(p));
+        if self.gallery.tune != tune {
+            (self.gallery.tune, self.gallery.view) = (tune, None);
+        }
         if self.gallery.view.as_ref().is_none_or(|v| v.0 != wallpaper) {
             let view = wallpaper.plain().and_then(|path| {
-                let (mouse, color) = (now.config.mouse, now.config.mouse_color);
-                View::open(|stage| Live::open(stage, path, mouse, color, |_| {})).ok()
+                let (mouse, color, tune) = (now.config.mouse, now.config.mouse_color, now.config.tune(path));
+                View::open(|stage| Live::open(stage, path, mouse, color, Tune { volume: 0, ..tune }, |_| {})).ok()
             });
             self.gallery.view = Some((wallpaper.clone(), view));
         }
@@ -193,6 +201,9 @@ impl App {
                 }
             }
             if let Some(path) = plain {
+                if Plain::of(path) != Some(Plain::Design) {
+                    self.playback(ui, path, now.config.tune(path));
+                }
                 if theme::key(ui, "Edit", Key::Plain).clicked() {
                     self.edit(path);
                     self.page = Page::Editor;
@@ -204,6 +215,32 @@ impl App {
             ui.add_space(8.0);
             ui.add(Label::new(RichText::new(kind).color(theme::MUTED)).truncate().selectable(false));
         });
+    }
+
+    /// Speed, mirroring and volume of one picture or video.
+    fn playback(&mut self, ui: &mut Ui, file: &Path, tune: Tune) {
+        let mut next = tune;
+        ui.menu_button("Playback", |ui| {
+            ui.checkbox(&mut next.flip, "Mirrored");
+            if Plain::of(file) == Some(Plain::Video) || file.extension().is_some_and(|e| e.eq_ignore_ascii_case("gif")) {
+                ui.separator();
+                ui.label("Speed");
+                for percent in [50, 75, 100, 150, 200] {
+                    ui.radio_value(&mut next.speed, percent, format!("{percent}%"));
+                }
+            }
+            if Plain::of(file) == Some(Plain::Video) {
+                ui.separator();
+                ui.label("Sound, on the desktop only");
+                for (percent, label) in [(0, "Off"), (25, "25%"), (50, "50%"), (100, "100%")] {
+                    ui.radio_value(&mut next.volume, percent, label);
+                }
+            }
+        });
+        if next != tune {
+            let file = file.to_path_buf();
+            self.link.change(move |c| c.set_tune(&file, next));
+        }
     }
 
     /// Draws a picture or video in letters and puts that on the desktop. The Create page shows how

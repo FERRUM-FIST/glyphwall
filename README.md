@@ -103,9 +103,15 @@ All of them are worked out on the graphics card while they run, take no space on
 Open a picture, GIF or video on the Create page and press **Use as it is, no letters**. A copy goes
 into the library. The wallpaper program itself holds no decoder: each screen that shows one gets
 `glyphwall-player.exe`, which decodes video on the graphics card, rests while the screen is covered
-and ends with the wallpaper program. Videos play silently. A 1080p video takes about 130 MB of
+and ends with the wallpaper program. Videos play silently unless given a volume. A 1080p video takes about 130 MB of
 memory while it plays, a 4K one about 360 MB; larger than 4K has to be decoded without the graphics
 card and can take more than 1 GB.
+
+### Speed, mirroring and sound
+
+Under **Playback** on the Library page, each picture or video can be mirrored, and videos and GIFs slowed or sped
+up. Videos are silent unless you give them a volume; the sound stops with the picture whenever the wallpaper rests.
+From the command line: `glyphwall tune clip.mp4 --speed 150 --flip on --volume 40`.
 
 ### Wallpaper Engine
 

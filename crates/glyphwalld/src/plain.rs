@@ -1,6 +1,7 @@
 //! Pictures and videos shown as they are. The daemon holds no decoder, so each screen that shows
 //! one gets a small program of its own, told when to play and when to rest.
 
+use glyphwall_core::config::Tune;
 use glyphwall_core::mouse::Mouse;
 use std::io::{self, Write};
 use std::os::windows::process::CommandExt;
@@ -32,13 +33,21 @@ fn words((mouse, color): (Mouse, Option<u32>)) -> [String; 2] {
 }
 
 impl Player {
-    pub fn start(monitor: usize, screen: &str, file: &Path, mouse: (Mouse, Option<u32>), fps: u32) -> io::Result<Self> {
+    pub fn start(
+        monitor: usize,
+        screen: &str,
+        file: &Path,
+        mouse: (Mouse, Option<u32>),
+        fps: u32,
+        tune: Tune,
+    ) -> io::Result<Self> {
         let exe = std::env::current_exe()?.with_file_name("glyphwall-player.exe");
         let child = Command::new(exe)
             .arg(file)
             .arg(screen)
             .args(words(mouse))
             .arg(fps.to_string())
+            .args([tune.speed.to_string(), tune.flip.to_string(), tune.volume.to_string()])
             .stdin(Stdio::piped())
             .creation_flags(NO_WINDOW)
             .spawn()?;

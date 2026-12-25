@@ -6,7 +6,7 @@ cbuffer C : register(b0) {
     float4 fx;      // flow, dust, glow, ripples
     float4 sky;     // rain, snow, fireflies, rays
     float4 cam;     // zoom, pan x, pan y, drift
-    float4 extra;   // sweep, clock style, -, -
+    float4 extra;   // sweep, clock style, mirrored, -
     float4 tint;    // colour of the mouse effects
     float4 air;     // colour of dust, snow, fireflies and rays
     float4 rect;    // clock: x, y, width, height (width 0: hidden)
@@ -21,6 +21,9 @@ Texture2D words : register(t2);
 SamplerState smooth_ : register(s0);
 
 struct V { float4 p : SV_Position; float2 uv : TEXCOORD; };
+
+// Where to look in the photo, which may be shown mirrored.
+float2 side(float2 p) { return extra.z > 0.5 ? float2(1 - p.x, p.y) : p; }
 
 V vs(uint i : SV_VertexID) {
     V o;
@@ -81,7 +84,7 @@ float over(Texture2D t, float4 box, float4 colour, float2 uv, inout float3 c) {
 // The picture and the lean after the pointer, nothing else: what a plain video or picture needs.
 float4 ps_plain(V v) : SV_Target {
     float2 p = (v.uv - 0.5) / (cam.x * (1 + 0.05 * mouse.w)) + 0.5 + (mouse.xy - 0.5) * 0.045 * mouse.w;
-    return float4(photo.SampleLevel(smooth_, p, 0).rgb, 1);
+    return float4(photo.SampleLevel(smooth_, side(p), 0).rgb, 1);
 }
 
 float cover_at(float2 u) {
@@ -111,9 +114,10 @@ void clock(float2 uv, float2 p, float t, inout float3 c) {
         if (m <= 0) return;
         float2 bent = p - slope * rect.w * 0.3;
         float2 soft = 3.0 / view.xy;
-        float3 behind = (photo.SampleLevel(smooth_, bent + soft, 0).rgb + photo.SampleLevel(smooth_, bent - soft, 0).rgb
-            + photo.SampleLevel(smooth_, bent + soft * float2(1, -1), 0).rgb
-            + photo.SampleLevel(smooth_, bent - soft * float2(1, -1), 0).rgb) * 0.25 * color.x;
+        float3 behind = (photo.SampleLevel(smooth_, side(bent + soft), 0).rgb
+            + photo.SampleLevel(smooth_, side(bent - soft), 0).rgb
+            + photo.SampleLevel(smooth_, side(bent + soft * float2(1, -1)), 0).rgb
+            + photo.SampleLevel(smooth_, side(bent - soft * float2(1, -1)), 0).rgb) * 0.25 * color.x;
         float3 glass = behind * 1.15 + ink.rgb * 0.38;
         float rim = saturate(length(slope) * 1.5);
         float lit = dot(slope / max(length(slope), 0.001), normalize(float2(0.6, 0.8)));
@@ -168,10 +172,10 @@ float4 ps(V v) : SV_Target {
     }
 
     float2 split = (uv - 0.5) * grade.w * 0.012;
-    float3 c = photo.Sample(smooth_, p).rgb;
+    float3 c = photo.Sample(smooth_, side(p)).rgb;
     if (grade.w > 0) {
-        c.r = photo.Sample(smooth_, p + split).r;
-        c.b = photo.Sample(smooth_, p - split).b;
+        c.r = photo.Sample(smooth_, side(p + split)).r;
+        c.b = photo.Sample(smooth_, side(p - split)).b;
     }
 
     float3 grey = 0.57735;

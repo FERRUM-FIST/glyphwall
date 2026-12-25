@@ -550,7 +550,13 @@ impl App {
         let layout = self.plain_layout();
         for ((i, m), file) in self.monitors.iter().enumerate().zip(&layout) {
             if let Some(file) = file {
-                let player = plain::Player::start(i, &m.id, file, (self.config.mouse, self.config.mouse_color), self.config.fps)
+                let mut tune = self.config.tune(file);
+                // The same video on two screens is heard once.
+                if layout[..i].iter().any(|other| other.as_ref() == Some(file)) {
+                    tune.volume = 0;
+                }
+                let mouse = (self.config.mouse, self.config.mouse_color);
+                let player = plain::Player::start(i, &m.id, file, mouse, self.config.fps, tune)
                     .map_err(|e| format!("could not start the player: {e}"))?;
                 self.players.push(player);
             }
@@ -909,6 +915,11 @@ impl App {
         if config.effect != self.config.effect || config.effect_color != self.config.effect_color {
             // Shows at once what was chosen.
             self.bursts.play(config.effect);
+        }
+        // A player takes these when it starts.
+        if config.tunes != self.config.tunes {
+            self.detach();
+            self.rebuild_at = Some(Instant::now());
         }
         let pace_changed = config.playlist_minutes != self.config.playlist_minutes;
         self.config = config;

@@ -3,7 +3,7 @@
 
 use crate::stage::Uniforms;
 use crate::{face, Picture, Stage, Video, VideoEvent};
-use glyphwall_core::config::Plain;
+use glyphwall_core::config::{Plain, Tune};
 use glyphwall_core::design::{ClockStyle, Design, Spot};
 use glyphwall_core::mouse::Mouse;
 use std::path::{Path, PathBuf};
@@ -51,6 +51,7 @@ pub struct Live {
     drawn: Option<Uniforms>,
     changed: bool,
     playing: bool,
+    tune: Tune,
 }
 
 fn rgb(color: u32) -> [f32; 4] {
@@ -64,14 +65,15 @@ impl Live {
         file: &Path,
         mouse: Mouse,
         tint: Option<u32>,
+        tune: Tune,
         tell: impl Fn(VideoEvent) + Send + Sync + 'static,
     ) -> Result<Self, String> {
         if Plain::of(file) != Some(Plain::Design) {
-            return Self::start(stage, file, file, None, mouse, tint, tell);
+            return Self::start(stage, file, file, None, mouse, tint, tune, tell);
         }
         let design = Design::load(file).map_err(|e| format!("{}: {e}", file.display()))?;
         let picture = design.image_path(file);
-        Self::start(stage, file, &picture, Some(design), mouse, tint, tell)
+        Self::start(stage, file, &picture, Some(design), mouse, tint, tune, tell)
     }
 
     /// The editor's view of a picture or video with effects that are not saved yet.
@@ -81,7 +83,7 @@ impl Live {
         design: Design,
         tell: impl Fn(VideoEvent) + Send + Sync + 'static,
     ) -> Result<Self, String> {
-        Self::start(stage, picture, picture, Some(design), Mouse::All, None, tell)
+        Self::start(stage, picture, picture, Some(design), Mouse::All, None, Tune::default(), tell)
     }
 
     fn start(
@@ -91,6 +93,7 @@ impl Live {
         design: Option<Design>,
         mouse: Mouse,
         tint: Option<u32>,
+        tune: Tune,
         tell: impl Fn(VideoEvent) + Send + Sync + 'static,
     ) -> Result<Self, String> {
         let source = match Plain::of(picture) {
@@ -103,7 +106,7 @@ impl Live {
                 }
             }
             Some(Plain::Video) => {
-                Source::Video(Box::new(Video::new(&stage, picture, tell).map_err(|e| e.to_string())?))
+                Source::Video(Box::new(Video::new(&stage, picture, tune, tell).map_err(|e| e.to_string())?))
             }
             _ => return Err(format!("{} is not a picture or video", picture.display())),
         };
@@ -127,6 +130,7 @@ impl Live {
             drawn: None,
             changed: true,
             playing: true,
+            tune,
         })
     }
 
@@ -271,7 +275,7 @@ impl Live {
                 if due.is_some_and(|d| d <= now) {
                     if let Some((frame, stays)) = picture.advance()? {
                         self.stage.set_photo(frame.size, &frame.data).map_err(|e| e.to_string())?;
-                        *due = Some(now + stays);
+                        *due = Some(now + stays * 100 / u32::from(self.tune.speed));
                         fresh = true;
                     }
                 }
@@ -303,7 +307,7 @@ impl Live {
             fx: [d.flow, d.dust, d.glow, d.ripples],
             sky: [d.rain, d.snow, d.fireflies, d.rays],
             cam: [d.zoom, d.pan_x, d.pan_y, d.drift],
-            extra: [d.sweep, d.clock_style as u8 as f32, 0.0, 0.0],
+            extra: [d.sweep, d.clock_style as u8 as f32, f32::from(u8::from(self.tune.flip)), 0.0],
             tint: rgb(self.tint),
             air: rgb(d.particle_color),
             rect: [0.0; 4],

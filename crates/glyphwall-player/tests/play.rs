@@ -2,6 +2,7 @@
 #![cfg(windows)]
 
 
+use glyphwall_core::config::Tune;
 use glyphwall_core::design::{ClockStyle, Design, Spot};
 use glyphwall_core::mouse::Mouse;
 use glyphwall_player::{Live, Pointer, Stage, VideoEvent};
@@ -11,7 +12,27 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 const ROOM: (u32, u32) = (320, 180);
 
 fn open(file: &Path, mouse: Mouse) -> Live {
-    Live::open(Stage::new(None, ROOM).unwrap(), file, mouse, None, |e| assert_ne!(e, VideoEvent::Failed)).unwrap()
+    tuned(file, mouse, Tune::default())
+}
+
+fn tuned(file: &Path, mouse: Mouse, tune: Tune) -> Live {
+    let failed = |e| assert_ne!(e, VideoEvent::Failed);
+    Live::open(Stage::new(None, ROOM).unwrap(), file, mouse, None, tune, failed).unwrap()
+}
+
+#[test]
+fn a_mirrored_picture_swaps_left_and_right() {
+    let dir = tempfile::tempdir().unwrap();
+    let halves = dir.path().join("halves.png");
+    image::RgbaImage::from_fn(320, 180, |x, _| image::Rgba([if x < 160 { 200 } else { 20 }, 0, 0, 255]))
+        .save(&halves)
+        .unwrap();
+    for (flip, left) in [(false, 200), (true, 20)] {
+        let mut live = tuned(&halves, Mouse::Off, Tune { flip, ..Tune::default() });
+        assert!(live.step(None).unwrap());
+        let shade = red(&live.stage.read().unwrap(), 40, 90);
+        assert!(shade.abs_diff(left) <= 2, "flip {flip}: {shade}");
+    }
 }
 
 fn red(pixels: &[u8], x: u32, y: u32) -> u8 {
@@ -193,7 +214,8 @@ fn a_video_plays_into_the_picture_and_pauses() {
         eprintln!("skipped: no H.264 encoder here: {e}");
         return;
     }
-    let mut live = open(&clip, Mouse::Off);
+    // Faster than it was made, which the engine has to accept before it starts.
+    let mut live = tuned(&clip, Mouse::Off, Tune { speed: 150, ..Tune::default() });
     // The media engine works from threads of its own and needs our messages pumped.
     let run = |live: &mut Live| {
         let mut message = MSG::default();
