@@ -1,6 +1,6 @@
 //! A looping video, silent unless asked otherwise, decoded by the media engine into a texture of ours.
 
-use crate::{cover, Stage};
+use crate::{Span, Stage};
 use glyphwall_core::config::Tune;
 use std::path::Path;
 use windows::core::{Interface, Result, BSTR};
@@ -35,6 +35,7 @@ pub struct Video {
     _manager: IMFDXGIDeviceManager,
     /// The time stamp of the frame last taken.
     taken: i64,
+    span: Span,
 }
 
 impl Video {
@@ -44,6 +45,7 @@ impl Video {
         stage: &Stage,
         path: &Path,
         tune: Tune,
+        span: Span,
         tell: impl Fn(VideoEvent) + Send + Sync + 'static,
     ) -> Result<Self> {
         // SAFETY: standard media engine setup; every object outlives the calls that use it.
@@ -77,7 +79,7 @@ impl Video {
             engine.SetLoop(true)?;
             engine.SetAutoPlay(true)?;
             engine.SetSource(&BSTR::from(path.as_os_str().to_string_lossy().as_ref()))?;
-            Ok(Self { engine, _manager: manager, taken: i64::MIN })
+            Ok(Self { engine, _manager: manager, taken: i64::MIN, span })
         }
     }
 
@@ -95,7 +97,7 @@ impl Video {
                 return Ok(false);
             }
             let room = stage.size();
-            let (x, y, cw, ch) = cover((w, h), room);
+            let (x, y, cw, ch) = self.span.part((w, h), room);
             let size = (cw.min(room.0), ch.min(room.1));
             let part = MFVideoNormalizedRect {
                 left: x as f32 / w as f32,

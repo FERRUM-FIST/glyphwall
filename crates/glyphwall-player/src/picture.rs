@@ -1,6 +1,6 @@
 //! A still picture or an animated GIF, decoded to no more pixels than the screen has.
 
-use crate::cover;
+use crate::Span;
 use image::codecs::gif::GifDecoder;
 use image::imageops::FilterType;
 use image::{AnimationDecoder, DynamicImage, Frames, ImageDecoder, Limits, RgbaImage};
@@ -18,13 +18,14 @@ pub struct Frame {
 pub struct Picture {
     path: PathBuf,
     room: (u32, u32),
+    span: Span,
     /// The rest of an animation; `None` for a still picture.
     frames: Option<Frames<'static>>,
 }
 
 /// The visible part, no larger than the screen.
-fn fit(image: RgbaImage, room: (u32, u32)) -> Frame {
-    let (x, y, w, h) = cover(image.dimensions(), room);
+fn fit(image: RgbaImage, room: (u32, u32), span: Span) -> Frame {
+    let (x, y, w, h) = span.part(image.dimensions(), room);
     let mut image = image::imageops::crop_imm(&image, x, y, w, h).to_image();
     if w > room.0 || h > room.1 {
         image = image::imageops::resize(&image, room.0, room.1, FilterType::CatmullRom);
@@ -54,7 +55,7 @@ fn is_gif(path: &Path) -> bool {
 
 impl Picture {
     /// Opens the file and decodes its first frame for a screen of `room` pixels.
-    pub fn open(path: &Path, room: (u32, u32)) -> Result<(Self, Frame), String> {
+    pub fn open(path: &Path, room: (u32, u32), span: Span) -> Result<(Self, Frame), String> {
         let mut frames = is_gif(path).then(|| animation(path)).transpose()?;
         let first = match &mut frames {
             Some(frames) => frames.next().ok_or("an empty animation")?.map_err(|e| e.to_string())?.into_buffer(),
@@ -65,7 +66,7 @@ impl Picture {
                 .map(DynamicImage::into_rgba8)
                 .map_err(|e| e.to_string())?,
         };
-        Ok((Self { path: path.into(), room, frames }, fit(first, room)))
+        Ok((Self { path: path.into(), room, span, frames }, fit(first, room, span)))
     }
 
     /// The next frame of an animation and how long it stays; `None` for a still.
@@ -83,7 +84,7 @@ impl Picture {
         // Files that ask for no pause at all mean "as fast as usual".
         let millis = (numerator / denominator.max(1)) as u64;
         let stays = Duration::from_millis(if millis < 20 { 100 } else { millis });
-        Ok(Some((fit(frame.into_buffer(), self.room), stays)))
+        Ok(Some((fit(frame.into_buffer(), self.room, self.span), stays)))
     }
 
     pub fn is_animated(&self) -> bool {

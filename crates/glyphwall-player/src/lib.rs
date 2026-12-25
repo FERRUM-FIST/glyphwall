@@ -28,6 +28,33 @@ pub fn cover(source: (u32, u32), room: (u32, u32)) -> (u32, u32, u32, u32) {
     (((w - cw) / 2) as u32, ((h - ch) / 2) as u32, cw as u32, ch as u32)
 }
 
+/// Where a screen lies on a picture that is stretched over several: its corner within all of them
+/// together and their size. A screen on its own is its own whole canvas.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Span {
+    pub at: (u32, u32),
+    pub canvas: (u32, u32),
+}
+
+impl Span {
+    pub fn alone(room: (u32, u32)) -> Self {
+        Self { at: (0, 0), canvas: room }
+    }
+
+    /// The part of `source` that a screen of `room` pixels shows.
+    pub fn part(&self, source: (u32, u32), room: (u32, u32)) -> (u32, u32, u32, u32) {
+        let (x, y, w, h) = cover(source, self.canvas);
+        let scale = |v: u32, by: u32, of: u32| (u64::from(v) * u64::from(by) / u64::from(of.max(1))) as u32;
+        let (cw, ch) = self.canvas;
+        (
+            x + scale(self.at.0, w, cw),
+            y + scale(self.at.1, h, ch),
+            scale(room.0, w, cw).clamp(1, w),
+            scale(room.1, h, ch).clamp(1, h),
+        )
+    }
+}
+
 fn device(flags: D3D11_CREATE_DEVICE_FLAG) -> Result<ID3D11Device> {
     let mut device = None;
     // SAFETY: the output lives for the duration of the call.

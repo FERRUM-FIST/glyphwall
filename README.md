@@ -256,6 +256,12 @@ else plays sound** and **while a program you name is in front**, under **Setting
 previous one comes back by itself, also after a restart. The tray menu offers the same, and so do
 `glyphwall set NAME --try`, `glyphwall keep` and `glyphwall revert`.
 
+### Icons and several screens
+
+**Settings > General** can hide the desktop icons after 1, 5 or 15 minutes without the keyboard or mouse; they are
+back as soon as you are. With more than one screen it can also stretch a picture or video across all of them
+(`hide_icons_minutes` and `stretch` in `config.ini`).
+
 ### Playlist
 
 **Settings > Playlist** changes the wallpaper by itself every 5, 15, 30 or 60 minutes or once a day, in order or

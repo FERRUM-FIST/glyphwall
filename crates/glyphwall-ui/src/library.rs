@@ -12,6 +12,7 @@ use glyphwall_core::config::{Plain, Wallpaper};
 use glyphwall_core::design::Design;
 use glyphwall_player::Live;
 use glyphwall_core::config::Tune;
+use glyphwall_player::Span;
 use glyphwall_core::BUILTINS;
 use glyphwall_win::{shell, tray};
 use std::path::{Path, PathBuf};
@@ -142,7 +143,11 @@ impl App {
         if self.gallery.view.as_ref().is_none_or(|v| v.0 != wallpaper) {
             let view = wallpaper.plain().and_then(|path| {
                 let (mouse, color, tune) = (now.config.mouse, now.config.mouse_color, now.config.tune(path));
-                View::open(|stage| Live::open(stage, path, mouse, color, Tune { volume: 0, ..tune }, |_| {})).ok()
+                View::open(|stage| {
+                    let span = Span::alone(stage.size());
+                    Live::open(stage, path, mouse, color, Tune { volume: 0, ..tune }, span, |_| {})
+                })
+                .ok()
             });
             self.gallery.view = Some((wallpaper.clone(), view));
         }

@@ -5,7 +5,7 @@
 use glyphwall_core::config::Tune;
 use glyphwall_core::design::{ClockStyle, Design, Spot};
 use glyphwall_core::mouse::Mouse;
-use glyphwall_player::{Live, Pointer, Stage, VideoEvent};
+use glyphwall_player::{Live, Pointer, Span, Stage, VideoEvent};
 use std::path::Path;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -17,7 +17,18 @@ fn open(file: &Path, mouse: Mouse) -> Live {
 
 fn tuned(file: &Path, mouse: Mouse, tune: Tune) -> Live {
     let failed = |e| assert_ne!(e, VideoEvent::Failed);
-    Live::open(Stage::new(None, ROOM).unwrap(), file, mouse, None, tune, failed).unwrap()
+    Live::open(Stage::new(None, ROOM).unwrap(), file, mouse, None, tune, Span::alone(ROOM), failed).unwrap()
+}
+
+#[test]
+fn two_screens_share_one_picture() {
+    let source = (3840, 1080);
+    let span = |x| Span { at: (x, 0), canvas: (3840, 1080) };
+    assert_eq!(span(0).part(source, (1920, 1080)), (0, 0, 1920, 1080));
+    assert_eq!(span(1920).part(source, (1920, 1080)), (1920, 0, 1920, 1080));
+    // A source of another shape is cut to the canvas first, and each screen takes its half.
+    assert_eq!(span(1920).part((1920, 1080), (1920, 1080)), (960, 270, 960, 540));
+    assert_eq!(Span::alone((320, 180)).part((640, 480), (320, 180)), (0, 60, 640, 360));
 }
 
 #[test]

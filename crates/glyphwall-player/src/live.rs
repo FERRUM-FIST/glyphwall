@@ -2,7 +2,7 @@
 //! on the desktop and the editor runs it in memory, so what is previewed is what is shown.
 
 use crate::stage::Uniforms;
-use crate::{face, Picture, Stage, Video, VideoEvent};
+use crate::{face, Picture, Span, Stage, Video, VideoEvent};
 use glyphwall_core::config::{Plain, Tune};
 use glyphwall_core::design::{ClockStyle, Design, Spot};
 use glyphwall_core::mouse::Mouse;
@@ -66,14 +66,15 @@ impl Live {
         mouse: Mouse,
         tint: Option<u32>,
         tune: Tune,
+        span: Span,
         tell: impl Fn(VideoEvent) + Send + Sync + 'static,
     ) -> Result<Self, String> {
         if Plain::of(file) != Some(Plain::Design) {
-            return Self::start(stage, file, file, None, mouse, tint, tune, tell);
+            return Self::start(stage, file, file, None, mouse, tint, tune, span, tell);
         }
         let design = Design::load(file).map_err(|e| format!("{}: {e}", file.display()))?;
         let picture = design.image_path(file);
-        Self::start(stage, file, &picture, Some(design), mouse, tint, tune, tell)
+        Self::start(stage, file, &picture, Some(design), mouse, tint, tune, span, tell)
     }
 
     /// The editor's view of a picture or video with effects that are not saved yet.
@@ -83,7 +84,8 @@ impl Live {
         design: Design,
         tell: impl Fn(VideoEvent) + Send + Sync + 'static,
     ) -> Result<Self, String> {
-        Self::start(stage, picture, picture, Some(design), Mouse::All, None, Tune::default(), tell)
+        let span = Span::alone(stage.size());
+        Self::start(stage, picture, picture, Some(design), Mouse::All, None, Tune::default(), span, tell)
     }
 
     fn start(
@@ -94,11 +96,12 @@ impl Live {
         mouse: Mouse,
         tint: Option<u32>,
         tune: Tune,
+        span: Span,
         tell: impl Fn(VideoEvent) + Send + Sync + 'static,
     ) -> Result<Self, String> {
         let source = match Plain::of(picture) {
             Some(Plain::Picture) => {
-                let (picture, first) = Picture::open(picture, stage.size())?;
+                let (picture, first) = Picture::open(picture, stage.size(), span)?;
                 stage.set_photo(first.size, &first.data).map_err(|e| e.to_string())?;
                 match picture.is_animated() {
                     true => Source::Moving { picture, due: Some(Instant::now()) },
@@ -106,7 +109,7 @@ impl Live {
                 }
             }
             Some(Plain::Video) => {
-                Source::Video(Box::new(Video::new(&stage, picture, tune, tell).map_err(|e| e.to_string())?))
+                Source::Video(Box::new(Video::new(&stage, picture, tune, span, tell).map_err(|e| e.to_string())?))
             }
             _ => return Err(format!("{} is not a picture or video", picture.display())),
         };

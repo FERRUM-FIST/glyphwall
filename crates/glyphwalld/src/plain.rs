@@ -40,6 +40,7 @@ impl Player {
         mouse: (Mouse, Option<u32>),
         fps: u32,
         tune: Tune,
+        spread: &str,
     ) -> io::Result<Self> {
         let exe = std::env::current_exe()?.with_file_name("glyphwall-player.exe");
         let child = Command::new(exe)
@@ -48,6 +49,7 @@ impl Player {
             .args(words(mouse))
             .arg(fps.to_string())
             .args([tune.speed.to_string(), tune.flip.to_string(), tune.volume.to_string()])
+            .arg(spread)
             .stdin(Stdio::piped())
             .creation_flags(NO_WINDOW)
             .spawn()?;

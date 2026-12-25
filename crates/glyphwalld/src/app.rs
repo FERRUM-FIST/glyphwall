@@ -18,7 +18,7 @@ use glyphwall_render::{FrameInput, Renderer, Scene};
 use glyphwall_core::update::updatable;
 use glyphwall_win::activity;
 use glyphwall_win::autostart::Autostart;
-use glyphwall_win::desktop::Desktop;
+use glyphwall_win::desktop::{self, Desktop};
 use glyphwall_win::events::{self, Controller, Event};
 use glyphwall_win::hotkeys::Hotkeys;
 use glyphwall_win::monitors::{self, Monitor};
@@ -152,6 +152,9 @@ pub struct App {
     next_switch: Option<Instant>,
     trial: Option<Trial>,
     last_sound: Option<Instant>,
+    /// When to look again whether the user is away.
+    next_idle: Option<Instant>,
+    icons_hidden: bool,
     /// Draw even if nothing changed: new scene, new windows or a dropped frame.
     redraw: bool,
     shown: bool,
@@ -204,6 +207,8 @@ impl App {
             next_switch: None,
             trial: None,
             last_sound: None,
+            next_idle: Some(now),
+            icons_hidden: false,
             redraw: true,
             shown: false,
             menu_at: None,
@@ -229,6 +234,7 @@ impl App {
                 break;
             }
         }
+        desktop::show_icons(true);
     }
 
     /// Handles everything that is due and returns when to wake up next.
@@ -265,6 +271,9 @@ impl App {
             }
         }
         // A wallpaper nobody can see waits its turn until it can be.
+        if due(self.next_idle, now) {
+            self.watch_idle(now);
+        }
         if due(self.trial.as_ref().map(|t| t.until), now) {
             self.end_trial(false);
         }
@@ -301,6 +310,7 @@ impl App {
             self.release_at,
             self.next_tooltip,
             self.next_update,
+            self.next_idle,
             self.next_switch.filter(|_| !self.machine.is_paused() && self.trial.is_none()),
             self.trial.as_ref().map(|t| t.until),
             self.rebuild_at.filter(|_| self.may_present()),
@@ -556,7 +566,8 @@ impl App {
                     tune.volume = 0;
                 }
                 let mouse = (self.config.mouse, self.config.mouse_color);
-                let player = plain::Player::start(i, &m.id, file, mouse, self.config.fps, tune)
+                let spread = if self.config.stretch { spread(&self.monitors, i) } else { String::new() };
+                let player = plain::Player::start(i, &m.id, file, mouse, self.config.fps, tune, &spread)
                     .map_err(|e| format!("could not start the player: {e}"))?;
                 self.players.push(player);
             }
@@ -856,6 +867,21 @@ impl App {
         }
     }
 
+    /// Hides the icons once the user has been away long enough and brings them back on return.
+    fn watch_idle(&mut self, now: Instant) {
+        let wanted = Duration::from_secs(u64::from(self.config.hide_icons_minutes) * 60);
+        let idle = desktop::idle_time();
+        let away = !wanted.is_zero() && idle >= wanted;
+        if away != self.icons_hidden {
+            desktop::show_icons(!away);
+            self.icons_hidden = away;
+        }
+        // While away, the return has to be noticed quickly; before that, nothing happens sooner than
+        // the time still missing.
+        let next = if away { Duration::from_millis(200) } else { wanted.saturating_sub(idle) };
+        self.next_idle = (!wanted.is_zero()).then(|| now + next.max(Duration::from_millis(200)));
+    }
+
     fn plan_switch(&mut self) {
         let minutes = u64::from(self.config.playlist_minutes);
         self.next_switch = (minutes > 0).then(|| Instant::now() + Duration::from_secs(minutes * 60));
@@ -917,9 +943,12 @@ impl App {
             self.bursts.play(config.effect);
         }
         // A player takes these when it starts.
-        if config.tunes != self.config.tunes {
+        if config.tunes != self.config.tunes || config.stretch != self.config.stretch {
             self.detach();
             self.rebuild_at = Some(Instant::now());
+        }
+        if config.hide_icons_minutes != self.config.hide_icons_minutes {
+            self.next_idle = Some(Instant::now());
         }
         let pace_changed = config.playlist_minutes != self.config.playlist_minutes;
         self.config = config;
@@ -1328,6 +1357,17 @@ fn open_window() -> Result<(), String> {
         .spawn()
         .map(drop)
         .map_err(|e| format!("{} could not be opened: {e}", exe.display()))
+}
+
+/// `X,Y,W,H`: where screen `i` lies within all screens together, and how large those are.
+fn spread(monitors: &[Monitor], i: usize) -> String {
+    let edge = |pick: fn(&Monitor) -> i32, best: fn(i32, i32) -> i32| {
+        monitors.iter().map(pick).reduce(best).unwrap_or(0)
+    };
+    let (left, top) = (edge(|m| m.rect.left, i32::min), edge(|m| m.rect.top, i32::min));
+    let (right, bottom) = (edge(|m| m.rect.right, i32::max), edge(|m| m.rect.bottom, i32::max));
+    let own = &monitors[i].rect;
+    format!("{},{},{},{}", own.left - left, own.top - top, right - left, bottom - top)
 }
 
 fn due(at: Option<Instant>, now: Instant) -> bool {

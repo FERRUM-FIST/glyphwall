@@ -18,6 +18,8 @@ use windows_sys::Win32::Graphics::Gdi::{
     MapWindowPoints, RedrawWindow, ValidateRect, RDW_ALLCHILDREN, RDW_ERASE, RDW_INVALIDATE,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::SystemInformation::GetTickCount;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 pub const WALLPAPER_CLASS: &str = "GlyphWallWallpaper";
@@ -237,8 +239,58 @@ pub fn emergency_teardown() {
     restore();
 }
 
+/// Marks the icon view while it is us who hid it, so that any process of ours can tell and undo
+/// it, and icons the user switched off stay off.
+const HIDDEN_BY_US: &str = "GlyphWallHidIcons";
+
+/// The list that holds the desktop icons.
+fn icon_list() -> Option<HWND> {
+    let progman = find_child(null_mut(), "Progman")?;
+    let mut view = find_child(progman, "SHELLDLL_DefView");
+    let mut top = null_mut();
+    while view.is_none() {
+        let class = wide("WorkerW");
+        // SAFETY: walks the top-level windows; the name is NUL-terminated.
+        top = unsafe { FindWindowExW(null_mut(), top, class.as_ptr(), null()) };
+        if top.is_null() {
+            return None;
+        }
+        view = find_child(top, "SHELLDLL_DefView");
+    }
+    find_child(view?, "SysListView32")
+}
+
+/// Hides the desktop icons, or brings back those that were hidden here.
+pub fn show_icons(show: bool) {
+    let Some(list) = icon_list() else { return };
+    let mark = wide(HIDDEN_BY_US);
+    // SAFETY: plain window calls on a handle that may at worst be gone, which fails them.
+    unsafe {
+        if !show {
+            if IsWindowVisible(list) != 0 && SetPropW(list, mark.as_ptr(), 1 as HANDLE) != 0 {
+                ShowWindowAsync(list, SW_HIDE);
+            }
+        } else if !RemovePropW(list, mark.as_ptr()).is_null() {
+            ShowWindowAsync(list, SW_SHOWNA);
+        }
+    }
+}
+
+/// How long ago the keyboard or mouse was last touched.
+pub fn idle_time() -> std::time::Duration {
+    let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    // SAFETY: fills a structure of the size it states.
+    if unsafe { GetLastInputInfo(&mut last) } == 0 {
+        return std::time::Duration::ZERO;
+    }
+    // SAFETY: a plain read; both clocks are the same 32-bit one, so the difference survives a wrap.
+    let now = unsafe { GetTickCount() };
+    std::time::Duration::from_millis(now.wrapping_sub(last.dwTime).into())
+}
+
 /// Repaints the desktop from any process. Used by the crash guard and `glyphwall restore`.
 pub fn restore() {
+    show_icons(true);
     if let Ok(shell) = locate() {
         repaint(shell);
     }
@@ -280,4 +332,27 @@ unsafe extern "system" fn wallpaper_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: L
 /// True if the window is part of the desktop itself.
 pub fn is_desktop(hwnd: HWND) -> bool {
     class_is(hwnd, &["Progman", "WorkerW"])
+}
+
+#[cfg(test)]
+mod icon_tests {
+    use super::*;
+
+    /// Blinks the icons of the real desktop, so it only runs when asked for.
+    #[test]
+    #[ignore = "touches the real desktop"]
+    fn hides_and_brings_back_only_what_it_hid() {
+        let list = icon_list().expect("a desktop");
+        let visible = || {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            // SAFETY: a plain query.
+            unsafe { IsWindowVisible(list) != 0 }
+        };
+        let before = visible();
+        show_icons(false);
+        assert!(!visible());
+        show_icons(true);
+        assert_eq!(visible(), before);
+        assert!(idle_time() < std::time::Duration::from_secs(30 * 24 * 60 * 60));
+    }
 }

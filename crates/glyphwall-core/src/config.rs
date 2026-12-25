@@ -157,6 +157,10 @@ pub struct Config {
     pub pause_apps: Vec<String>,
     /// Pictures and videos that are not played as they come.
     pub tunes: Vec<(PathBuf, Tune)>,
+    /// Hide the desktop icons after this many minutes without keyboard or mouse; zero: never.
+    pub hide_icons_minutes: u32,
+    /// One picture or video across all screens together, not one copy on each.
+    pub stretch: bool,
 }
 
 impl Default for Config {
@@ -186,6 +190,8 @@ impl Default for Config {
             pause_sound: false,
             pause_apps: Vec::new(),
             tunes: Vec::new(),
+            hide_icons_minutes: 0,
+            stretch: false,
         }
     }
 }
@@ -276,6 +282,8 @@ impl Config {
             "hotkey_pause" => put(&mut self.hotkey_pause, hotkey()),
             "hotkey_next" => put(&mut self.hotkey_next, hotkey()),
             "auto_update" => put(&mut self.auto_update, flag),
+            "hide_icons_minutes" => put(&mut self.hide_icons_minutes, value.parse().ok().filter(|m| *m <= 1440)),
+            "stretch" => put(&mut self.stretch, flag),
             "tune" => Tune::parse(value).map(|(file, tune)| self.set_tune(&file, tune)).is_some(),
             "pause_sound" => put(&mut self.pause_sound, flag),
             "pause_apps" => put(&mut self.pause_apps, Some(parse_apps(value))),
@@ -325,6 +333,10 @@ impl std::fmt::Display for Config {
         writeln!(f, "pause_occluded = {}", self.rules.occluded)?;
         writeln!(f, "pause_battery_saver = {}", self.rules.battery_saver)?;
         writeln!(f, "pause_remote = {}", self.rules.remote)?;
+        writeln!(f, "# hide_icons_minutes: hide desktop icons while you are away; 0 = never")?;
+        writeln!(f, "hide_icons_minutes = {}", self.hide_icons_minutes)?;
+        writeln!(f, "# stretch: one picture or video across all screens")?;
+        writeln!(f, "stretch = {}", self.stretch)?;
         for (file, t) in &self.tunes {
             writeln!(f, "tune = {},{},{},{}", t.speed, t.flip, t.volume, file.display())?;
         }
@@ -515,6 +527,8 @@ mod tests {
             hotkey_next: None,
             cache_max_mb: 64,
             tunes: vec![(r"C:\a, b = c.mp4".into(), Tune { speed: 150, flip: true, volume: 40 })],
+            hide_icons_minutes: 5,
+            stretch: true,
             pause_sound: true,
             pause_apps: vec!["game.exe".into(), "obs64.exe".into()],
             playlist_minutes: 15,

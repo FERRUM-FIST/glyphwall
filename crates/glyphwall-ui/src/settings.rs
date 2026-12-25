@@ -127,6 +127,18 @@ impl App {
             self.link.change(move |c| c.fps = fps);
         }
         note(ui, "Lower rates save power. Pictures that do not move cost nothing either way.");
+        ui.label("Hide desktop icons when you are away");
+        let mut away = now.config.hide_icons_minutes;
+        let times = [(0, "Never"), (1, "1 min"), (5, "5 min"), (15, "15 min")];
+        if theme::choice(ui, "Hide desktop icons when you are away", &mut away, &times) {
+            self.link.change(move |c| c.hide_icons_minutes = away);
+        }
+        if now.screens.len() > 1 {
+            let hint = "One copy across them all, not one on each.";
+            if theme::switch(ui, "Stretch pictures and videos across screens", hint, now.config.stretch) {
+                self.link.change(|c| c.stretch ^= true);
+            }
+        }
     }
 
     /// Also part of the controls on the Create page.

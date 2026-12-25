@@ -1,4 +1,4 @@
-//! `glyphwall-player FILE SCREEN [MOUSE [COLOR [FPS [SPEED FLIP VOLUME]]]]`: shows one picture, video or editor scene behind
+//! `glyphwall-player FILE SCREEN [MOUSE [COLOR [FPS [SPEED FLIP VOLUME [X,Y,W,H]]]]]`: shows one picture, video or editor scene behind
 //! the desktop icons of one screen. The daemon writes `play`, `pause`, `mouse NAME COLOR` and `fps N`
 //! to its input; when that input closes, because the daemon stopped or crashed, the player takes its window
 //! away and ends.
@@ -23,7 +23,7 @@ fn main() {}
 mod play {
     use glyphwall_core::config::{parse_color, Tune};
     use glyphwall_core::mouse::Mouse;
-    use glyphwall_player::{Live, Pointer, Stage, VideoEvent};
+    use glyphwall_player::{Live, Pointer, Span, Stage, VideoEvent};
     use glyphwall_win::desktop::Desktop;
     use glyphwall_win::events::{self, Event};
     use glyphwall_win::timer::Waiter;
@@ -67,6 +67,8 @@ mod play {
         let flip = word("false") == "true";
         let volume = word("0").parse().unwrap_or(0);
         let tune = Tune::new(speed, flip, volume).unwrap_or_default();
+        // Where this screen lies on a stretched picture: x, y, width and height of all screens.
+        let spread: Vec<u32> = word("").split(',').filter_map(|n| n.parse().ok()).collect();
         monitors::enable_dpi_awareness();
         // Not the efficiency mode the daemon uses: it makes timers late, which shows as stutter.
         let monitor = monitors::all()
@@ -75,6 +77,10 @@ mod play {
             .ok_or_else(|| format!("there is no screen {screen}"))?;
         let rect = monitor.rect;
         let room = (rect.width() as u32, rect.height() as u32);
+        let span = match spread[..] {
+            [x, y, w, h] if w > 0 && h > 0 => Span { at: (x, y), canvas: (w, h) },
+            _ => Span::alone(room),
+        };
 
         let mut message = MSG::default();
         // SAFETY: gives this thread its message queue before anyone posts to it.
@@ -117,7 +123,7 @@ mod play {
                 post(Told::Failed, &tell);
             }
         };
-        let mut live = Live::open(stage, &file, first.0, first.1, tune, video)?;
+        let mut live = Live::open(stage, &file, first.0, first.1, tune, span, video)?;
         live.set_fps(fps);
 
         let pointer = || {
