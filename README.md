@@ -26,8 +26,10 @@ the download against its SHA-256 and swaps the programs, restarting the wallpape
 automatically** in the tray menu to stop that, or run `glyphwall update` by hand. Copies built from source are
 never replaced.
 
-To publish a release: raise `version` in `Cargo.toml`, run `powershell -File tools\release.ps1`, and attach the
-installer, the zip and `latest.txt` it names to a GitHub release tagged `v<version>`.
+To publish a release: raise `version` in `Cargo.toml` and push a tag `v<version>`. GitHub builds the installer, the
+zip and `latest.txt` from that commit, records where they came from and leaves a draft release to publish. A
+download made this way can be checked with `gh attestation verify <file> --repo FERRUM-FIST/glyphwall`.
+`powershell -File tools\release.ps1` makes the same three files on your own machine.
 
 ## Build
 

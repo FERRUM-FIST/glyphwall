@@ -441,6 +441,12 @@ fn settings_reach_the_file_and_the_wallpaper() {
     b.shot("settings-wallpapers");
     b.click("Pausing");
     b.click("While windows cover the desktop");
+    b.click("While something else plays sound");
+    b.shot("settings-pausing");
+    b.click("Playlist");
+    b.click("Change every: 15 min");
+    b.click("Shuffle");
+    b.shot("settings-playlist");
     b.click("Mouse effects");
     b.click("Mouse colour: One colour");
     b.click("Break apart");
@@ -452,6 +458,7 @@ fn settings_reach_the_file_and_the_wallpaper() {
     assert_eq!((c.fps, c.cell_px, c.letters, c.rules.occluded), (60, 20, false, false));
     assert_eq!((c.mouse_color, c.effect_color), (Some(0x40e0ff), Some(0xff3b30)));
     assert!(c.tint.is_some() && b.heard("reload"));
+    assert_eq!((c.playlist_minutes, c.playlist_shuffle, c.pause_sound), (15, true, true));
 
     b.click("Shortcuts");
     b.click("Ctrl+Alt+Shift+N");
