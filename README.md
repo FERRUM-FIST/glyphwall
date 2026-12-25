@@ -238,6 +238,16 @@ appears by itself when it is ready. It also stays in the **Wallpaper** menu. An
 existing wallpaper is never replaced: a second `cat.gif` becomes `cat (2)`. To remove one, switch to another
 wallpaper, choose **Show library folder** and delete the file.
 
+### Playlist
+
+**Settings > Playlist** changes the wallpaper by itself every 5, 15, 30 or 60 minutes or once a day, in order or
+shuffled, from all wallpapers or only the ones left switched on. The tray menu has it under **Change wallpaper by
+itself**, and a covered desktop waits its turn.
+
+```powershell
+.\target\release\glyphwall.exe playlist rain fire sea --every 15 --shuffle on
+```
+
 ### Hotkeys
 
 | Keys | Effect |

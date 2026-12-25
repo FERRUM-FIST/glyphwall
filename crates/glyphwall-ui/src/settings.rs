@@ -4,10 +4,10 @@ use crate::app::App;
 use crate::link::{Order, Snapshot};
 use crate::theme::{self, Key};
 use eframe::egui::{self, *};
-use glyphwall_core::config::Config;
+use glyphwall_core::config::{Config, Wallpaper};
 use glyphwall_core::effect::EFFECT_PAUSES;
 use glyphwall_core::mouse::{Mouse, COLORS};
-use glyphwall_core::{Effect, Hotkey, CELL_SIZES, FPS_CAPS};
+use glyphwall_core::{playlist, Effect, Hotkey, BUILTINS, CELL_SIZES, FPS_CAPS};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Shortcut {
@@ -21,17 +21,19 @@ pub enum Section {
     Look,
     Mouse,
     Breaking,
+    Playlist,
     Resting,
     Keys,
 }
 
 impl Section {
     /// Name and the line under it.
-    pub const ALL: [(Section, &'static str, &'static str); 6] = [
+    pub const ALL: [(Section, &'static str, &'static str); 7] = [
         (Section::General, "General", "Starting, frame rate and what it costs right now."),
         (Section::Look, "Wallpapers", "How the built-in wallpapers are drawn."),
         (Section::Mouse, "Mouse effects", "What happens where the pointer is."),
         (Section::Breaking, "Break apart", "The wallpaper falling to letters and rebuilding itself."),
+        (Section::Playlist, "Playlist", "Another wallpaper every so often."),
         (Section::Resting, "Pausing", "When the wallpaper rests by itself."),
         (Section::Keys, "Shortcuts", "Keys that work in every program."),
     ];
@@ -102,6 +104,7 @@ impl App {
                         self.link.order(Order::PlayEffect);
                     }
                 }
+                Section::Playlist => self.playlist_settings(ui, now),
                 Section::Resting => self.pause_settings(ui, &now.config),
                 Section::Keys => self.shortcut_settings(ui, now),
             }
@@ -182,6 +185,28 @@ impl App {
         }
         if theme::switch(ui, "During remote desktop sessions", "", r.remote) {
             self.link.change(|c| c.rules.remote ^= true);
+        }
+    }
+
+    fn playlist_settings(&mut self, ui: &mut Ui, now: &Snapshot) {
+        let config = &now.config;
+        ui.label("Change every");
+        let mut minutes = config.playlist_minutes;
+        if theme::choice(ui, "Change every", &mut minutes, &playlist::PAUSES) {
+            self.link.change(move |c| c.playlist_minutes = minutes);
+        }
+        if theme::switch(ui, "Shuffle", "In no particular order.", config.playlist_shuffle) {
+            self.link.change(|c| c.playlist_shuffle ^= true);
+        }
+        note(ui, "A covered desktop waits its turn. Switch off what should stay out.");
+        let built_in = BUILTINS.iter().map(|(id, _)| Wallpaper::Builtin(id));
+        let all: Vec<Wallpaper> = built_in.chain(now.files.iter().cloned().map(Wallpaper::File)).collect();
+        for wallpaper in &all {
+            let taking_part = config.playlist.is_empty() || config.playlist.contains(wallpaper);
+            if theme::switch(ui, &wallpaper.name(), "", taking_part) {
+                let list = toggled(&config.playlist, &all, wallpaper);
+                self.link.change(move |c| c.playlist = list);
+            }
         }
     }
 
@@ -305,6 +330,23 @@ impl App {
     }
 }
 
+/// The playlist with one wallpaper switched the other way. An empty list stands for everything, so
+/// a list that holds everything again becomes empty; and the last one cannot be switched off.
+fn toggled(list: &[Wallpaper], all: &[Wallpaper], wallpaper: &Wallpaper) -> Vec<Wallpaper> {
+    let mut next = if list.is_empty() { all.to_vec() } else { list.to_vec() };
+    match next.iter().position(|w| w == wallpaper) {
+        Some(_) if next.len() == 1 => {}
+        Some(at) => {
+            next.remove(at);
+        }
+        None => next.push(wallpaper.clone()),
+    }
+    if all.iter().all(|w| next.contains(w)) {
+        next.clear();
+    }
+    next
+}
+
 fn hint(mouse: Mouse) -> &'static str {
     match mouse {
         Mouse::All => "The scene shifts a little, glows and makes waves where you move.",
@@ -386,6 +428,15 @@ fn facts(ui: &mut Ui, now: &Snapshot) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn switching_wallpapers_in_and_out_of_the_playlist() {
+        let all: Vec<Wallpaper> = ["a", "b", "c"].map(|n| Wallpaper::File(n.into())).to_vec();
+        let without_b = toggled(&[], &all, &all[1]);
+        assert_eq!(without_b, [all[0].clone(), all[2].clone()]);
+        assert_eq!(toggled(&without_b, &all, &all[1]), []);
+        assert_eq!(toggled(&all[..1], &all, &all[0]), all[..1]);
+    }
 
     #[test]
     fn pressed_keys_become_shortcuts() {

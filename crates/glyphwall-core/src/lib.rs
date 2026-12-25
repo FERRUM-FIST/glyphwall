@@ -16,6 +16,7 @@ pub mod mouse;
 pub mod meter;
 pub mod occlusion;
 pub mod player;
+pub mod playlist;
 pub mod policy;
 pub mod reader;
 pub mod rle;

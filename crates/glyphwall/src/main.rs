@@ -7,7 +7,7 @@ mod update;
 use clap::{Parser, Subcommand};
 use glyphwall_core::cache::Cache;
 use glyphwall_core::mouse::Mouse;
-use glyphwall_core::config::{color_text, parse_cell_px, parse_color, parse_effect_secs, parse_fps, Config, Paths};
+use glyphwall_core::config::{color_text, parse_cell_px, parse_color, parse_effect_secs, parse_fps, parse_playlist_minutes, Config, Paths};
 use glyphwall_core::{Effect, Reader, BUILTINS};
 use glyphwall_win::desktop;
 use std::error::Error;
@@ -40,6 +40,19 @@ enum Command {
     },
     /// Switch to the next wallpaper in the tray menu's order
     Next,
+    /// Change the wallpaper by itself; without options, show the setting
+    Playlist {
+        /// Wallpapers that take turns: built-in names and files
+        wallpapers: Vec<String>,
+        /// Minutes between two changes; 0 = never
+        #[arg(long, value_parser = playlist_minutes)]
+        every: Option<u32>,
+        #[arg(long, value_enum)]
+        shuffle: Option<daemon::Switch>,
+        /// Let every wallpaper take its turn again
+        #[arg(long, conflicts_with = "wallpapers")]
+        all: bool,
+    },
     /// Freeze the wallpaper
     Pause,
     /// Continue after a pause
@@ -154,6 +167,10 @@ fn mouse(s: &str) -> std::result::Result<Mouse, String> {
     Mouse::parse(s).ok_or_else(|| "choose all, spotlight, ripples, trail, scatter, depth or off".into())
 }
 
+fn playlist_minutes(s: &str) -> std::result::Result<u32, String> {
+    parse_playlist_minutes(s).ok_or_else(|| "choose 0 to 10080 minutes".into())
+}
+
 fn effect_secs(s: &str) -> std::result::Result<u32, String> {
     parse_effect_secs(s).ok_or_else(|| "choose 0 to 86400".into())
 }
@@ -177,6 +194,9 @@ fn run(command: Command) -> Result {
         Command::Run(args) => daemon::start(&args),
         Command::Set { wallpaper, screen } => daemon::set(&wallpaper, screen.as_deref()),
         Command::Next => daemon::command("next").map(drop),
+        Command::Playlist { wallpapers, every, shuffle, all } => {
+            daemon::playlist(&paths, &wallpapers, every, shuffle, all)
+        }
         Command::CellSize { px } => daemon::command(&format!("cell {px}")).map(drop),
         Command::Open { file } => daemon::open_window(file),
         Command::Effect { kind: None, every: None, color: None } => daemon::command("effect").map(drop),

@@ -4,9 +4,11 @@ use crate::add::STYLES;
 use glyphwall_core::config::{Config, Paths, Wallpaper};
 use glyphwall_core::effect::EFFECT_PAUSES;
 use glyphwall_core::mouse::{Mouse, COLORS};
+use glyphwall_core::playlist;
 use glyphwall_core::{Effect, Hotkey, BUILTINS, CELL_SIZES, FPS_CAPS};
 use glyphwall_win::tray::Item;
 use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const PAUSE: u16 = 1;
 const OPEN: u16 = 2;
@@ -25,6 +27,8 @@ const ADD: u16 = 60;
 const EFFECT: u16 = 70;
 const EFFECT_PAUSE: u16 = 80;
 const BUILTIN: u16 = 100;
+const PLAYLIST: u16 = 370;
+const SHUFFLE: u16 = 390;
 const MOUSE: u16 = 300;
 /// Each followed by the colours: automatic first.
 const MOUSE_COLOR: u16 = 320;
@@ -49,6 +53,8 @@ pub enum Choice {
     EffectColor(Option<u32>),
     ToggleRule(usize),
     NextWallpaper,
+    PlaylistEvery(u32),
+    ToggleShuffle,
     ToggleAutostart,
     ToggleHotkeys,
     ToggleAutoUpdate,
@@ -89,15 +95,14 @@ fn files(config: &Config, paths: &Paths) -> Vec<PathBuf> {
     files
 }
 
-/// Everything after this wallpaper in menu order, wrapping around at the end.
+/// What to try after this wallpaper: the playlist, or everything in menu order.
 pub fn following(current: &Wallpaper, config: &Config, paths: &Paths) -> Vec<Wallpaper> {
     let mut all: Vec<Wallpaper> = BUILTINS.iter().map(|(id, _)| Wallpaper::Builtin(id)).collect();
     all.extend(files(config, paths).into_iter().map(Wallpaper::File));
-    if let Some(at) = all.iter().position(|w| w == current) {
-        all.rotate_left(at);
-        all.remove(0);
-    }
-    all
+    let seed = config.playlist_shuffle.then(|| {
+        SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |t| t.as_nanos() as u64)
+    });
+    playlist::following(current, &all, &config.playlist, seed)
 }
 
 /// "Automatic" and the colours, with a check mark at the chosen one.
@@ -225,6 +230,13 @@ impl Menu {
             if taken { "Global hotkeys (one is used by another program)" } else { "Global hotkeys" };
         let pause = if state.user_paused { "Resume" } else { "Pause" };
 
+        let mut turns: Vec<Item> = (PLAYLIST..)
+            .zip(playlist::PAUSES)
+            .map(|(id, (minutes, label))| Item::check(id, label, config.playlist_minutes == minutes))
+            .collect();
+        turns.push(Item::Separator);
+        turns.push(Item::check(SHUFFLE, "Shuffle", config.playlist_shuffle));
+
         let r = &config.rules;
         let rules = [
             ("Fullscreen app", r.fullscreen),
@@ -240,6 +252,7 @@ impl Menu {
             Item::Separator,
             Item::action(WINDOW, "Open GlyphWall…"),
             Item::Submenu { label: "Wallpaper".into(), items: choices },
+            Item::Submenu { label: "Change wallpaper by itself".into(), items: turns },
             Item::Submenu { label: "Add picture or video".into(), items: add },
             Item::Submenu { label: "Frame rate cap".into(), items: fps },
             Item::Submenu { label: "Cell size".into(), items: cells },
@@ -286,6 +299,8 @@ impl Menu {
             MOUSE..MOUSE_COLOR => Choice::Mouse(Mouse::ALL.get(index(MOUSE))?.0),
             MOUSE_COLOR..EFFECT_COLOR => Choice::MouseColor(color_at(index(MOUSE_COLOR))?),
             EFFECT_COLOR..360 => Choice::EffectColor(color_at(index(EFFECT_COLOR))?),
+            SHUFFLE => Choice::ToggleShuffle,
+            PLAYLIST..SHUFFLE => Choice::PlaylistEvery(playlist::PAUSES.get(index(PLAYLIST))?.0),
             BUILTIN..FILE => Choice::Set(Wallpaper::Builtin(BUILTINS.get(index(BUILTIN))?.0)),
             FILE..SCREEN => Choice::Set(Wallpaper::File(self.files.get(index(FILE))?.clone())),
             SCREEN.. => {
@@ -394,6 +409,9 @@ mod tests {
         assert_eq!(menu.resolve(SCREEN + PER_SCREEN + 1), Some(Choice::SetOn(1, Wallpaper::Builtin("rain"))));
         assert_eq!(menu.resolve(SCREEN + 100), None);
         assert_eq!(menu.resolve(0), None);
+        assert_eq!(menu.resolve(PLAYLIST + 2), Some(Choice::PlaylistEvery(15)));
+        assert_eq!(menu.resolve(PLAYLIST + 6), None);
+        assert_eq!(menu.resolve(SHUFFLE), Some(Choice::ToggleShuffle));
         assert_eq!(menu.resolve(MOUSE + 3), Some(Choice::Mouse(Mouse::Trail)));
         assert_eq!(menu.resolve(MOUSE + 7), None);
         assert_eq!(menu.resolve(MOUSE_COLOR), Some(Choice::MouseColor(None)));

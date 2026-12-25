@@ -113,6 +113,11 @@ pub struct Config {
     pub cache_max_mb: u64,
     /// A downloaded release looks for a newer one once a day and installs it.
     pub auto_update: bool,
+    /// Minutes until another wallpaper takes over by itself; zero: never.
+    pub playlist_minutes: u32,
+    pub playlist_shuffle: bool,
+    /// Those that take turns, in this order; empty: all of them.
+    pub playlist: Vec<Wallpaper>,
 }
 
 impl Default for Config {
@@ -136,6 +141,9 @@ impl Default for Config {
             hotkey_next: Some(Hotkey::new(CTRL | ALT | SHIFT, b'N')),
             cache_max_mb: DEFAULT_CACHE_MB,
             auto_update: true,
+            playlist_minutes: 0,
+            playlist_shuffle: false,
+            playlist: Vec::new(),
         }
     }
 }
@@ -215,6 +223,9 @@ impl Config {
             "hotkey_pause" => put(&mut self.hotkey_pause, hotkey()),
             "hotkey_next" => put(&mut self.hotkey_next, hotkey()),
             "auto_update" => put(&mut self.auto_update, flag),
+            "playlist_minutes" => put(&mut self.playlist_minutes, parse_playlist_minutes(value)),
+            "playlist_shuffle" => put(&mut self.playlist_shuffle, flag),
+            "playlist" => put(&mut self.playlist, Some(parse_playlist(value))),
             "cache_max_mb" => put(&mut self.cache_max_mb, value.parse().ok()),
             _ => false,
         }
@@ -278,6 +289,11 @@ impl std::fmt::Display for Config {
         }
         writeln!(f, "# auto_update: fetch and install new releases from GitHub, once a day")?;
         writeln!(f, "auto_update = {}", self.auto_update)?;
+        writeln!(f, "# playlist_minutes: change the wallpaper this often; 0 = never")?;
+        writeln!(f, "playlist_minutes = {}", self.playlist_minutes)?;
+        writeln!(f, "playlist_shuffle = {}", self.playlist_shuffle)?;
+        writeln!(f, "# playlist: wallpapers that take turns, separated by |; empty = all of them")?;
+        writeln!(f, "playlist = {}", playlist_text(&self.playlist))?;
         writeln!(f, "cache_max_mb = {}", self.cache_max_mb)
     }
 }
@@ -305,6 +321,19 @@ pub fn parse_cell_px(s: &str) -> Option<u16> {
 
 pub fn parse_effect_secs(s: &str) -> Option<u32> {
     s.parse().ok().filter(|v| EFFECT_PAUSE_RANGE.contains(v))
+}
+
+pub fn parse_playlist_minutes(s: &str) -> Option<u32> {
+    s.parse().ok().filter(|v| crate::playlist::MINUTES.contains(v))
+}
+
+/// Names and paths separated by `|`, which no Windows path contains.
+pub fn parse_playlist(s: &str) -> Vec<Wallpaper> {
+    s.split('|').map(str::trim).filter(|s| !s.is_empty()).map(Wallpaper::parse).collect()
+}
+
+pub fn playlist_text(list: &[Wallpaper]) -> String {
+    list.iter().map(Wallpaper::to_string).collect::<Vec<_>>().join("|")
 }
 
 /// Where GlyphWall keeps its files. `GLYPHWALL_HOME` overrides the default for portable installs
@@ -408,6 +437,9 @@ mod tests {
             hotkey_pause: Hotkey::parse("win+shift+f9"),
             hotkey_next: None,
             cache_max_mb: 64,
+            playlist_minutes: 15,
+            playlist_shuffle: true,
+            playlist: vec![Wallpaper::Builtin("rain"), Wallpaper::File(r"C:\My Walls\a = b.gwall".into())],
         };
         assert_eq!(Config::parse(&config.to_string()), (config, vec![]));
         assert_eq!(Config::parse(&Config::default().to_string()).0, Config::default());

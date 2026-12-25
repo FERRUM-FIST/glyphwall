@@ -2,7 +2,7 @@
 
 use crate::Result;
 use clap::{Args, ValueEnum};
-use glyphwall_core::config::Wallpaper;
+use glyphwall_core::config::{playlist_text, Config, Paths, Wallpaper};
 use glyphwall_win::autostart::Autostart;
 use glyphwall_win::{ipc, process};
 use std::os::windows::process::CommandExt;
@@ -186,6 +186,37 @@ pub fn stop_quietly() -> Result {
             return Err("the daemon is still shutting down".into());
         }
         sleep(Duration::from_millis(20));
+    }
+    Ok(())
+}
+
+/// Changes what was given; with nothing given, says how the playlist stands.
+pub fn playlist(paths: &Paths, names: &[String], every: Option<u32>, shuffle: Option<Switch>, all: bool) -> Result {
+    let list = names.iter().map(|name| resolve(name)).collect::<Result<Vec<_>>>()?;
+    if all {
+        command("playlist all")?;
+    } else if !list.is_empty() {
+        command(&format!("playlist {}", playlist_text(&list)))?;
+    }
+    if let Some(shuffle) = shuffle {
+        command(&format!("playlist_shuffle {}", if matches!(shuffle, Switch::On) { "on" } else { "off" }))?;
+    }
+    if let Some(minutes) = every {
+        command(&format!("playlist_every {minutes}"))?;
+    }
+    if list.is_empty() && every.is_none() && shuffle.is_none() && !all {
+        let (config, _) = Config::load(&paths.config());
+        match config.playlist_minutes {
+            0 => println!("Changes by itself: never"),
+            minutes => println!("Changes by itself: every {minutes} minutes"),
+        }
+        println!("Shuffle: {}", if config.playlist_shuffle { "on" } else { "off" });
+        if config.playlist.is_empty() {
+            println!("Takes turns: every wallpaper");
+        }
+        for wallpaper in &config.playlist {
+            println!("Takes turns: {}", wallpaper.name());
+        }
     }
     Ok(())
 }

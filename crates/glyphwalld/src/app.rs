@@ -5,7 +5,8 @@ use crate::log;
 use crate::menu::{self, Choice, Menu};
 use crate::plain;
 use glyphwall_core::config::{
-    color_text, parse_color, parse_cell_px, parse_effect_secs, parse_fps, Config, Paths, Wallpaper,
+    color_text, parse_cell_px, parse_color, parse_effect_secs, parse_fps, parse_playlist,
+    parse_playlist_minutes, Config, Paths, Wallpaper,
 };
 use glyphwall_core::effect::Bursts;
 use glyphwall_core::interaction::IMPULSE_LIFE;
@@ -135,6 +136,8 @@ pub struct App {
     /// When to look for a newer release; `None` for a copy built from source.
     next_update: Option<Instant>,
     next_tooltip: Option<Instant>,
+    /// When the playlist moves on.
+    next_switch: Option<Instant>,
     /// Draw even if nothing changed: new scene, new windows or a dropped frame.
     redraw: bool,
     shown: bool,
@@ -184,6 +187,7 @@ impl App {
             tooltip_until: None,
             next_update: install_folder().filter(|f| updatable(f)).map(|_| now + UPDATE_FIRST),
             next_tooltip: None,
+            next_switch: None,
             redraw: true,
             shown: false,
             menu_at: None,
@@ -194,6 +198,7 @@ impl App {
         let _ = app.arrange(None);
         app.bursts.assemble(app.config.effect);
         app.bind_hotkeys();
+        app.plan_switch();
         app
     }
 
@@ -243,6 +248,11 @@ impl App {
                 }
             }
         }
+        // A wallpaper nobody can see waits its turn until it can be.
+        if due(self.next_switch, now) && !self.machine.is_paused() {
+            self.plan_switch();
+            self.switch_by_itself();
+        }
         self.feed_players();
         self.deadline()
     }
@@ -269,6 +279,7 @@ impl App {
             self.release_at,
             self.next_tooltip,
             self.next_update,
+            self.next_switch.filter(|_| !self.machine.is_paused()),
             self.rebuild_at.filter(|_| self.may_present()),
             self.next_tick.filter(|_| self.may_tick()),
         ]
@@ -729,6 +740,7 @@ impl App {
         }
         if before != (self.config.wallpaper.clone(), self.config.screens.clone()) {
             self.bursts.assemble(self.config.effect);
+            self.plan_switch();
         }
         self.save();
         Ok(())
@@ -745,6 +757,27 @@ impl App {
             self.monitors.iter().position(inside)
         };
         let monitor = differ.then(|| monitors::cursor().and_then(under).unwrap_or(0));
+        self.advance(monitor)
+    }
+
+    /// The playlist's turn: every screen moves on, each from what it shows.
+    fn switch_by_itself(&mut self) {
+        let differ = self.on.iter().any(|s| *s != 0);
+        let screens: Vec<Option<usize>> =
+            if differ { (0..self.monitors.len()).map(Some).collect() } else { vec![None] };
+        for screen in screens {
+            if let Err(e) = self.advance(screen) {
+                log::write(&e);
+            }
+        }
+    }
+
+    fn plan_switch(&mut self) {
+        let minutes = u64::from(self.config.playlist_minutes);
+        self.next_switch = (minutes > 0).then(|| Instant::now() + Duration::from_secs(minutes * 60));
+    }
+
+    fn advance(&mut self, monitor: Option<usize>) -> Result<(), String> {
         let current = self.wallpaper_on(monitor.unwrap_or(0)).clone();
         let mut result = Ok(());
         for wallpaper in menu::following(&current, &self.config, &self.paths) {
@@ -794,7 +827,11 @@ impl App {
             // Shows at once what was chosen.
             self.bursts.play(config.effect);
         }
+        let pace_changed = config.playlist_minutes != self.config.playlist_minutes;
         self.config = config;
+        if pace_changed {
+            self.plan_switch();
+        }
         self.machine.rules = self.config.rules;
         if self.config.mouse == Mouse::Off {
             self.interaction.reset();
@@ -869,6 +906,20 @@ impl App {
                 None => format!("error: unsupported pause {arg:?}"),
             },
             "next" => done(self.next_wallpaper()),
+            "playlist_every" => match parse_playlist_minutes(arg) {
+                Some(playlist_minutes) => {
+                    done(self.apply_config(Config { playlist_minutes, ..self.config.clone() }))
+                }
+                None => format!("error: unsupported pause {arg:?}"),
+            },
+            "playlist_shuffle" => {
+                done(self.apply_config(Config { playlist_shuffle: arg == "on", ..self.config.clone() }))
+            }
+            // `all`, or names and paths separated by |.
+            "playlist" if !arg.is_empty() => {
+                let playlist = if arg == "all" { Vec::new() } else { parse_playlist(arg) };
+                done(self.apply_config(Config { playlist, ..self.config.clone() }))
+            }
             "pause" => {
                 self.set_paused(true);
                 "ok".into()
@@ -963,6 +1014,14 @@ impl App {
             Choice::OpenFile => helper(&["--pick"]),
             Choice::Add(style) => helper(&["--add", STYLES[style].0]),
             Choice::NextWallpaper => self.next_wallpaper(),
+            Choice::PlaylistEvery(minutes) => {
+                config.playlist_minutes = minutes;
+                self.apply_config(config)
+            }
+            Choice::ToggleShuffle => {
+                config.playlist_shuffle = !config.playlist_shuffle;
+                self.apply_config(config)
+            }
             Choice::ToggleAutostart => std::env::current_exe()
                 .and_then(|exe| {
                     let auto = Autostart::default();
