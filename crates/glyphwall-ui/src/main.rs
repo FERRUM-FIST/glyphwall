@@ -12,6 +12,7 @@ mod looks;
 mod motion;
 mod online;
 mod sample;
+mod search;
 mod settings;
 mod topbar;
 #[cfg(test)]

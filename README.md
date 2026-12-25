@@ -145,6 +145,12 @@ Every picture and video set **as it is** also answers to the mouse, following th
 Settings (or `mouse = off`). A wallpaper that reacts or moves is redrawn at the frame rate chosen under Settings, up to 60 a second; a
 still one with no effects is drawn once.
 
+### Search online
+
+**Search** in the Library looks for pictures on [Wallhaven](https://wallhaven.cc) (safe-for-work only) and NASA's
+image library, and **Use it** brings one into the library and onto the desktop. Nothing is requested until you
+search, and only your search words are sent. Wallhaven pictures belong to their authors.
+
 ### MoeWalls and DesktopHut
 
 **Get more** in the Library opens either site in your browser. Videos and wallpaper zips you download

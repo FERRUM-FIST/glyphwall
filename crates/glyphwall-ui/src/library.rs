@@ -5,6 +5,7 @@ use crate::app::{App, Card, Page};
 use crate::link::{Order, Snapshot};
 use crate::motion;
 use crate::online::GetMore;
+use crate::search::Search;
 use crate::theme::{self, Icon, Key};
 use crate::view::View;
 use eframe::egui::*;
@@ -67,6 +68,9 @@ impl App {
                 if theme::key(ui, "Get more", Key::Plain).clicked() {
                     self.get_more = Some(GetMore::open());
                 }
+                if theme::key(ui, "Search", Key::Plain).clicked() {
+                    self.search = Some(Search::open());
+                }
                 if theme::icon_key(ui, Icon::Folder, "Show folder").clicked() {
                     let folder = self.paths.library();
                     let _ = std::fs::create_dir_all(&folder);
@@ -117,6 +121,7 @@ impl App {
         self.confirm_removal(ui.ctx());
         self.workshop_dialog(ui.ctx());
         self.get_more_dialog(ui.ctx());
+        self.search_dialog(ui.ctx());
     }
 
     /// The wallpaper being looked at, large and alive, with what can be done with it.

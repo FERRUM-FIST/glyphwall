@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use crate::editor::Editor;
 use crate::library::Gallery;
 use crate::online::GetMore;
+use crate::search::Search;
 use crate::workshop::Workshop;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +129,7 @@ pub struct App {
     /// The Wallpaper Engine list, while it is open.
     pub workshop: Option<Workshop>,
     pub get_more: Option<GetMore>,
+    pub search: Option<Search>,
     /// The picture or video to be drawn in letters as soon as it has been read.
     pub convert: Option<PathBuf>,
     message: Option<Message>,
@@ -184,6 +186,7 @@ impl App {
             filter: Filter::All,
             workshop: None,
             get_more: None,
+            search: None,
             convert: None,
             message: None,
             arrived: (Page::Create, 0.0),
