@@ -64,11 +64,12 @@ pub fn resolve(wallpaper: &str) -> Result<Wallpaper> {
     })
 }
 
-pub fn set(wallpaper: &str, screen: Option<&str>) -> Result {
+pub fn set(wallpaper: &str, screen: Option<&str>, on_approval: bool) -> Result {
     let wallpaper = resolve(wallpaper)?;
+    let verb = if on_approval { "try" } else { "set" };
     let text = match screen {
-        Some(screen) => format!("set_on {screen} {wallpaper}"),
-        None => format!("set {wallpaper}"),
+        Some(screen) => format!("{verb}_on {screen} {wallpaper}"),
+        None => format!("{verb} {wallpaper}"),
     };
     command(&text).map(drop)
 }

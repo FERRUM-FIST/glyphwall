@@ -238,6 +238,12 @@ appears by itself when it is ready. It also stays in the **Wallpaper** menu. An
 existing wallpaper is never replaced: a second `cat.gif` becomes `cat (2)`. To remove one, switch to another
 wallpaper, choose **Show library folder** and delete the file.
 
+### Try it first
+
+**Try** on the Library page puts a wallpaper on the desktop for a minute. **Keep it** makes it yours; otherwise the
+previous one comes back by itself, also after a restart. The tray menu offers the same, and so do
+`glyphwall set NAME --try`, `glyphwall keep` and `glyphwall revert`.
+
 ### Playlist
 
 **Settings > Playlist** changes the wallpaper by itself every 5, 15, 30 or 60 minutes or once a day, in order or

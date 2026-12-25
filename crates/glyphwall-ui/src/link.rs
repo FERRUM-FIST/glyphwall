@@ -23,6 +23,10 @@ const DETACHED_PROCESS: u32 = 0x8;
 pub enum Order {
     /// On every screen, or on the one with this id.
     Set(Wallpaper, Option<String>),
+    /// The same, but it goes back by itself unless kept.
+    Try(Wallpaper, Option<String>),
+    /// Keep what is being tried, or go back.
+    EndTrial(bool),
     /// Changes one or more settings and makes the wallpaper follow.
     Change(Box<dyn FnOnce(&mut Config) + Send>),
     TogglePause,
@@ -273,6 +277,18 @@ impl Worker {
                 }
                 Ok(Some(format!("{name} is on your desktop.")))
             }
+            Order::Try(wallpaper, screen) => {
+                let text = match &screen {
+                    Some(id) => format!("try_on {id} {wallpaper}"),
+                    None => format!("try {wallpaper}"),
+                };
+                if !self.command(&text)? {
+                    self.daemon.start()?;
+                    self.command(&text)?;
+                }
+                Ok(Some(format!("{} stays for a minute unless you keep it.", wallpaper.name())))
+            }
+            Order::EndTrial(keep) => self.command(if keep { "keep" } else { "revert" }).map(|_| None),
             Order::Change(change) => {
                 self.save(change)?;
                 self.command("reload").map(|_| None)

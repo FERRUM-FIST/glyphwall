@@ -169,13 +169,28 @@ impl App {
         };
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
+            let trying = now.get("trying");
             // Once it is there, the button gives way to a plain statement of it.
-            if now.shows(&wallpaper, self.target.as_deref()) {
+            if !trying.is_empty() {
+                ui.label(format!("Trying a wallpaper, {trying} s left"));
+                if theme::key(ui, "Keep it", Key::Signal).clicked() {
+                    self.link.order(Order::EndTrial(true));
+                }
+                if theme::key(ui, "Go back", Key::Plain).clicked() {
+                    self.link.order(Order::EndTrial(false));
+                }
+                ui.add_space(8.0);
+            } else if now.shows(&wallpaper, self.target.as_deref()) {
                 theme::lamp(ui, theme::LAMP_ON);
                 ui.label("On your desktop");
                 ui.add_space(8.0);
-            } else if theme::key(ui, "Set on desktop", Key::Signal).clicked() {
-                self.link.order(Order::Set(wallpaper.clone(), self.target.clone()));
+            } else {
+                if theme::key(ui, "Set on desktop", Key::Signal).clicked() {
+                    self.link.order(Order::Set(wallpaper.clone(), self.target.clone()));
+                }
+                if theme::key(ui, "Try", Key::Plain).clicked() {
+                    self.link.order(Order::Try(wallpaper.clone(), self.target.clone()));
+                }
             }
             if let Some(path) = plain {
                 if theme::key(ui, "Edit", Key::Plain).clicked() {

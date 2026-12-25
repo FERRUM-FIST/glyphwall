@@ -37,7 +37,14 @@ enum Command {
         /// Only on this screen: its number in `glyphwall status`, counted from the left
         #[arg(long)]
         screen: Option<String>,
+        /// Only for a minute, unless `glyphwall keep` follows
+        #[arg(long = "try")]
+        on_approval: bool,
     },
+    /// Keep the wallpaper being tried
+    Keep,
+    /// Go back from the wallpaper being tried
+    Revert,
     /// Switch to the next wallpaper in the tray menu's order
     Next,
     /// Change the wallpaper by itself; without options, show the setting
@@ -192,7 +199,11 @@ fn run(command: Command) -> Result {
     match command {
         Command::Convert(args) => convert::run(*args, &paths),
         Command::Run(args) => daemon::start(&args),
-        Command::Set { wallpaper, screen } => daemon::set(&wallpaper, screen.as_deref()),
+        Command::Set { wallpaper, screen, on_approval } => {
+            daemon::set(&wallpaper, screen.as_deref(), on_approval)
+        }
+        Command::Keep => daemon::command("keep").map(drop),
+        Command::Revert => daemon::command("revert").map(drop),
         Command::Next => daemon::command("next").map(drop),
         Command::Playlist { wallpapers, every, shuffle, all } => {
             daemon::playlist(&paths, &wallpapers, every, shuffle, all)

@@ -51,6 +51,15 @@ const MAX_RETRY: Duration = Duration::from_secs(30);
 /// Shortcut ids: positions in the list given to `Hotkeys::set`.
 const HOTKEY_PAUSE: usize = 0;
 const HOTKEY_NEXT: usize = 1;
+/// How long a wallpaper stays on approval.
+const TRIAL: Duration = Duration::from_secs(60);
+
+/// What goes back onto the screens unless the wallpaper on approval is kept.
+struct Trial {
+    until: Instant,
+    wallpaper: Wallpaper,
+    screens: Vec<(String, Wallpaper)>,
+}
 
 /// A wallpaper that is on at least one screen. Screens with the same one share it.
 struct Show {
@@ -138,6 +147,7 @@ pub struct App {
     next_tooltip: Option<Instant>,
     /// When the playlist moves on.
     next_switch: Option<Instant>,
+    trial: Option<Trial>,
     /// Draw even if nothing changed: new scene, new windows or a dropped frame.
     redraw: bool,
     shown: bool,
@@ -188,6 +198,7 @@ impl App {
             next_update: install_folder().filter(|f| updatable(f)).map(|_| now + UPDATE_FIRST),
             next_tooltip: None,
             next_switch: None,
+            trial: None,
             redraw: true,
             shown: false,
             menu_at: None,
@@ -249,7 +260,10 @@ impl App {
             }
         }
         // A wallpaper nobody can see waits its turn until it can be.
-        if due(self.next_switch, now) && !self.machine.is_paused() {
+        if due(self.trial.as_ref().map(|t| t.until), now) {
+            self.end_trial(false);
+        }
+        if due(self.next_switch, now) && !self.machine.is_paused() && self.trial.is_none() {
             self.plan_switch();
             self.switch_by_itself();
         }
@@ -279,7 +293,8 @@ impl App {
             self.release_at,
             self.next_tooltip,
             self.next_update,
-            self.next_switch.filter(|_| !self.machine.is_paused()),
+            self.next_switch.filter(|_| !self.machine.is_paused() && self.trial.is_none()),
+            self.trial.as_ref().map(|t| t.until),
             self.rebuild_at.filter(|_| self.may_present()),
             self.next_tick.filter(|_| self.may_tick()),
         ]
@@ -742,8 +757,39 @@ impl App {
             self.bursts.assemble(self.config.effect);
             self.plan_switch();
         }
+        // A wallpaper chosen outright ends a trial.
+        self.trial = None;
         self.save();
         Ok(())
+    }
+
+    /// Shows a wallpaper without saving it; [`TRIAL`] later the old one is back, unless kept.
+    fn try_wallpaper(&mut self, wallpaper: &Wallpaper, monitor: Option<usize>) -> Result<(), String> {
+        let before = (self.config.wallpaper.clone(), self.config.screens.clone());
+        let screen = monitor.and_then(|i| self.monitors.get(i)).map(|m| m.id.clone());
+        self.config.put(wallpaper.clone(), screen.as_deref());
+        if let Err(e) = self.present(Some(wallpaper)) {
+            (self.config.wallpaper, self.config.screens) = before;
+            return Err(e);
+        }
+        // Trying one after another still goes back to what was there first.
+        let (old, screens) = self.trial.take().map_or(before, |t| (t.wallpaper, t.screens));
+        self.trial = Some(Trial { until: Instant::now() + TRIAL, wallpaper: old, screens });
+        self.bursts.assemble(self.config.effect);
+        Ok(())
+    }
+
+    fn end_trial(&mut self, keep: bool) {
+        let Some(trial) = self.trial.take() else { return };
+        if !keep {
+            (self.config.wallpaper, self.config.screens) = (trial.wallpaper, trial.screens);
+            if let Err(e) = self.present(None) {
+                log::write(&e);
+            }
+            self.bursts.assemble(self.config.effect);
+        }
+        self.plan_switch();
+        self.save();
     }
 
     /// Moves on in menu order, skipping files that do not load. When the screens differ, only the
@@ -809,7 +855,12 @@ impl App {
     }
 
     fn save(&mut self) {
-        if let Err(e) = self.config.save(&self.paths.config()) {
+        // What is only on approval does not reach the file.
+        let mut config = self.config.clone();
+        if let Some(trial) = &self.trial {
+            (config.wallpaper, config.screens) = (trial.wallpaper.clone(), trial.screens.clone());
+        }
+        if let Err(e) = config.save(&self.paths.config()) {
             log::write(&format!("could not save settings: {e}"));
         }
         self.refresh_tooltip();
@@ -866,6 +917,19 @@ impl App {
                 Some((name, None, _)) => format!("error: there is no screen {name}"),
                 _ => "error: usage: set_on SCREEN WALLPAPER".into(),
             },
+            "try" if !arg.is_empty() => done(self.try_wallpaper(&Wallpaper::parse(arg), None)),
+            "try_on" => match arg.split_once(' ').map(|(name, w)| (name, self.monitor(name), w.trim())) {
+                Some((_, Some(i), w)) if !w.is_empty() => {
+                    done(self.try_wallpaper(&Wallpaper::parse(w), Some(i)))
+                }
+                Some((name, None, _)) => format!("error: there is no screen {name}"),
+                _ => "error: usage: try_on SCREEN WALLPAPER".into(),
+            },
+            "keep" | "revert" if self.trial.is_some() => {
+                self.end_trial(verb == "keep");
+                "ok".into()
+            }
+            "keep" | "revert" => "error: no wallpaper is being tried".into(),
             "fps" => match parse_fps(arg) {
                 Some(fps) => done(self.apply_config(Config { fps, ..self.config.clone() })),
                 None => format!("error: unsupported frame rate {arg:?}"),
@@ -933,7 +997,15 @@ impl App {
                 "ok".into()
             }
             "reload" => {
-                let (config, problems) = Config::load(&self.paths.config());
+                let (mut config, problems) = Config::load(&self.paths.config());
+                // Another setting changed during a trial: the trial goes on.
+                match &self.trial {
+                    Some(t) if (&t.wallpaper, &t.screens) == (&config.wallpaper, &config.screens) => {
+                        config.wallpaper = self.config.wallpaper.clone();
+                        config.screens = self.config.screens.clone();
+                    }
+                    _ => self.trial = None,
+                }
                 match problems.first() {
                     Some(p) => format!("error: config.ini {p}"),
                     None => done(self.apply_config(config)),
@@ -973,6 +1045,7 @@ impl App {
             pause_key: self.hotkeys.is_active(HOTKEY_PAUSE),
             next_key: self.hotkeys.is_active(HOTKEY_NEXT),
             updatable: self.next_update.is_some(),
+            trying: self.trial.is_some(),
         };
         let screens: Vec<_> = (0..self.monitors.len())
             .map(|i| (self.monitors[i].label(i), self.wallpaper_on(i).clone()))
@@ -1014,6 +1087,10 @@ impl App {
             Choice::OpenFile => helper(&["--pick"]),
             Choice::Add(style) => helper(&["--add", STYLES[style].0]),
             Choice::NextWallpaper => self.next_wallpaper(),
+            Choice::EndTrial(keep) => {
+                self.end_trial(keep);
+                Ok(())
+            }
             Choice::PlaylistEvery(minutes) => {
                 config.playlist_minutes = minutes;
                 self.apply_config(config)
@@ -1141,6 +1218,10 @@ impl App {
             format!("pid: {}", std::process::id()),
             format!("tray: {}", if self.tray.is_some() { "on" } else { "off" }),
         ];
+        if let Some(trial) = &self.trial {
+            let left = trial.until.saturating_duration_since(Instant::now()).as_secs();
+            lines.push(format!("trying: {left}"));
+        }
         for (i, m) in self.monitors.iter().enumerate() {
             let covered = self.covered.get(i).copied().unwrap_or(false);
             lines.push(format!(

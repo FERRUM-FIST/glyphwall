@@ -27,6 +27,8 @@ const ADD: u16 = 60;
 const EFFECT: u16 = 70;
 const EFFECT_PAUSE: u16 = 80;
 const BUILTIN: u16 = 100;
+const KEEP: u16 = 17;
+const REVERT: u16 = 18;
 const PLAYLIST: u16 = 370;
 const SHUFFLE: u16 = 390;
 const MOUSE: u16 = 300;
@@ -53,6 +55,8 @@ pub enum Choice {
     EffectColor(Option<u32>),
     ToggleRule(usize),
     NextWallpaper,
+    /// Keep the wallpaper on approval, or go back.
+    EndTrial(bool),
     PlaylistEvery(u32),
     ToggleShuffle,
     ToggleAutostart,
@@ -79,6 +83,8 @@ pub struct State {
     pub next_key: bool,
     /// A downloaded release, which can replace itself.
     pub updatable: bool,
+    /// A wallpaper is on approval.
+    pub trying: bool,
 }
 
 /// The files in the library, sorted, plus those on a screen that live elsewhere.
@@ -248,6 +254,11 @@ impl Menu {
             (RULE..).zip(rules).map(|(id, (label, on))| Item::check(id, label, on)).collect();
 
         let mut items: Vec<Item> = stats.iter().cloned().map(Item::Info).collect();
+        if state.trying {
+            items.push(Item::Separator);
+            items.push(Item::action(KEEP, "Keep this wallpaper"));
+            items.push(Item::action(REVERT, "Go back to the one before"));
+        }
         items.extend([
             Item::Separator,
             Item::action(WINDOW, "Open GlyphWall…"),
@@ -288,6 +299,8 @@ impl Menu {
             WINDOW => Choice::OpenWindow,
             AUTO_UPDATE => Choice::ToggleAutoUpdate,
             CHECK_UPDATE => Choice::CheckUpdate,
+            KEEP => Choice::EndTrial(true),
+            REVERT => Choice::EndTrial(false),
             RULE..FPS => Choice::ToggleRule(index(RULE)),
             FPS..CELL => Choice::Fps(*FPS_CAPS.get(index(FPS))?),
             EFFECT..EFFECT_PAUSE => Choice::Effect(Effect::ALL.get(index(EFFECT))?.0),
@@ -343,7 +356,7 @@ mod tests {
             fps: 24,
             ..Config::default()
         };
-        let state = State { user_paused: true, autostart: true, pause_key: true, next_key: false, updatable: true };
+        let state = State { user_paused: true, autostart: true, pause_key: true, next_key: false, updatable: true, trying: true };
         let menu = Menu::build(&config, &paths, state, &["Active".into()], &[]);
         let next = following(&config.wallpaper, &config, &paths);
         let screens = [("Left".to_owned(), Wallpaper::Builtin("rain")), ("Right".to_owned(), config.wallpaper.clone())];
