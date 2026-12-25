@@ -21,6 +21,12 @@ pub struct Player {
     fps: u32,
 }
 
+impl Player {
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+}
+
 fn words((mouse, color): (Mouse, Option<u32>)) -> [String; 2] {
     [mouse.id().into(), color.map_or_else(|| "auto".into(), |c| format!("#{c:06x}"))]
 }

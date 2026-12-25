@@ -238,6 +238,12 @@ appears by itself when it is ready. It also stays in the **Wallpaper** menu. An
 existing wallpaper is never replaced: a second `cat.gif` becomes `cat (2)`. To remove one, switch to another
 wallpaper, choose **Show library folder** and delete the file.
 
+### Rest for other things
+
+Beside full-screen apps, covered desktops, battery saver and remote desktop, the wallpaper can rest **while something
+else plays sound** and **while a program you name is in front**, under **Settings > Pausing** or with
+`glyphwall rest game.exe --sound on`. Both are off until you turn them on.
+
 ### Try it first
 
 **Try** on the Library page puts a wallpaper on the desktop for a minute. **Keep it** makes it yours; otherwise the

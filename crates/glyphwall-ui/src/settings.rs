@@ -4,7 +4,7 @@ use crate::app::App;
 use crate::link::{Order, Snapshot};
 use crate::theme::{self, Key};
 use eframe::egui::{self, *};
-use glyphwall_core::config::{Config, Wallpaper};
+use glyphwall_core::config::{app_name, Config, Wallpaper};
 use glyphwall_core::effect::EFFECT_PAUSES;
 use glyphwall_core::mouse::{Mouse, COLORS};
 use glyphwall_core::{playlist, Effect, Hotkey, BUILTINS, CELL_SIZES, FPS_CAPS};
@@ -186,6 +186,33 @@ impl App {
         if theme::switch(ui, "During remote desktop sessions", "", r.remote) {
             self.link.change(|c| c.rules.remote ^= true);
         }
+        if theme::switch(ui, "While something else plays sound", "Music, a call or a video.", config.pause_sound) {
+            self.link.change(|c| c.pause_sound ^= true);
+        }
+        ui.label("While one of these programs is in front");
+        for name in &config.pause_apps {
+            ui.horizontal(|ui| {
+                if theme::key(ui, "Remove", Key::Plain).clicked() {
+                    let gone = name.clone();
+                    self.link.change(move |c| c.pause_apps.retain(|a| *a != gone));
+                }
+                ui.label(name);
+            });
+        }
+        ui.horizontal(|ui| {
+            let field = TextEdit::singleline(&mut self.new_app).hint_text("game.exe").desired_width(200.0);
+            let entered = ui.add(field).lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if theme::key(ui, "Add program", Key::Plain).clicked() || entered {
+                if let Some(name) = app_name(&self.new_app) {
+                    self.new_app.clear();
+                    self.link.change(move |c| {
+                        if !c.pause_apps.contains(&name) {
+                            c.pause_apps.push(name);
+                        }
+                    });
+                }
+            }
+        });
     }
 
     fn playlist_settings(&mut self, ui: &mut Ui, now: &Snapshot) {

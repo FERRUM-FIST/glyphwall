@@ -5,7 +5,7 @@ use crate::log;
 use crate::menu::{self, Choice, Menu};
 use crate::plain;
 use glyphwall_core::config::{
-    color_text, parse_cell_px, parse_color, parse_effect_secs, parse_fps, parse_playlist,
+    color_text, parse_apps, parse_cell_px, parse_color, parse_effect_secs, parse_fps, parse_playlist,
     parse_playlist_minutes, Config, Paths, Wallpaper,
 };
 use glyphwall_core::effect::Bursts;
@@ -16,6 +16,7 @@ use glyphwall_core::policy::{PauseReason, PowerState, Signals, StateMachine};
 use glyphwall_core::{Effect, Interaction, Player, Reader};
 use glyphwall_render::{FrameInput, Renderer, Scene};
 use glyphwall_core::update::updatable;
+use glyphwall_win::activity;
 use glyphwall_win::autostart::Autostart;
 use glyphwall_win::desktop::Desktop;
 use glyphwall_win::events::{self, Controller, Event};
@@ -53,6 +54,8 @@ const HOTKEY_PAUSE: usize = 0;
 const HOTKEY_NEXT: usize = 1;
 /// How long a wallpaper stays on approval.
 const TRIAL: Duration = Duration::from_secs(60);
+/// Silence has to last this long, or the gap between two songs would wake the wallpaper.
+const SOUND_HOLD: Duration = Duration::from_secs(3);
 
 /// What goes back onto the screens unless the wallpaper on approval is kept.
 struct Trial {
@@ -148,6 +151,7 @@ pub struct App {
     /// When the playlist moves on.
     next_switch: Option<Instant>,
     trial: Option<Trial>,
+    last_sound: Option<Instant>,
     /// Draw even if nothing changed: new scene, new windows or a dropped frame.
     redraw: bool,
     shown: bool,
@@ -199,6 +203,7 @@ impl App {
             next_tooltip: None,
             next_switch: None,
             trial: None,
+            last_sound: None,
             redraw: true,
             shown: false,
             menu_at: None,
@@ -276,7 +281,10 @@ impl App {
     fn may_present(&self) -> bool {
         !matches!(
             self.machine.state(),
-            PowerState::Paused(r) if !matches!(r, PauseReason::User | PauseReason::BatterySaver)
+            PowerState::Paused(r) if !matches!(
+                r,
+                PauseReason::User | PauseReason::BatterySaver | PauseReason::App | PauseReason::Sound
+            )
         )
     }
 
@@ -372,7 +380,10 @@ impl App {
             PowerState::Idle if !self.players.is_empty() => true,
             // A motionless picture costs nothing, covered or not; only cursor effects draw.
             PowerState::Idle => self.config.mouse != Mouse::Off,
-            PowerState::Paused(r) => matches!(r, PauseReason::Fullscreen | PauseReason::Occluded),
+            PowerState::Paused(r) => matches!(
+                r,
+                PauseReason::Fullscreen | PauseReason::Occluded | PauseReason::App | PauseReason::Sound
+            ),
         }
     }
 
@@ -382,6 +393,7 @@ impl App {
         }
         std::mem::swap(&mut self.covered, &mut self.was_covered);
         self.signals.fullscreen = self.probe.sample(&self.monitors, &mut self.covered);
+        self.probe_activity(now);
         // A monitor that comes back into view may have missed a wallpaper change.
         if self.was_covered.iter().zip(&self.covered).any(|(was, is)| *was && !is) {
             self.redraw = true;
@@ -404,6 +416,22 @@ impl App {
         }
     }
 
+    fn probe_activity(&mut self, now: Instant) {
+        let apps = &self.config.pause_apps;
+        self.signals.listed_app = !apps.is_empty()
+            && activity::foreground_program().is_some_and(|p| apps.iter().any(|a| a.eq_ignore_ascii_case(&p)));
+        if !self.config.pause_sound {
+            self.last_sound = None;
+        } else {
+            let mut own: Vec<u32> = self.players.iter().map(plain::Player::id).collect();
+            own.push(std::process::id());
+            if activity::others_playing(&own) {
+                self.last_sound = Some(now);
+            }
+        }
+        self.signals.other_sound = self.last_sound.is_some_and(|at| now.duration_since(at) < SOUND_HOLD);
+    }
+
     fn update_power(&mut self, now: Instant) {
         let before = self.machine.state();
         let after = self.machine.update(&self.signals, now);
@@ -421,7 +449,11 @@ impl App {
                 // The user's own pause and battery saver leave the last frame on a visible desktop.
                 let hidden = !matches!(
                     reason,
-                    PauseReason::User | PauseReason::BatterySaver | PauseReason::Occluded
+                    PauseReason::User
+                        | PauseReason::BatterySaver
+                        | PauseReason::Occluded
+                        | PauseReason::App
+                        | PauseReason::Sound
                 );
                 self.release_at = hidden.then(|| now + RELEASE_AFTER);
                 if !was_paused {
@@ -930,6 +962,14 @@ impl App {
                 "ok".into()
             }
             "keep" | "revert" => "error: no wallpaper is being tried".into(),
+            "pause_sound" => {
+                done(self.apply_config(Config { pause_sound: arg == "on", ..self.config.clone() }))
+            }
+            // `none`, or program names separated by |.
+            "pause_apps" if !arg.is_empty() => {
+                let pause_apps = if arg == "none" { Vec::new() } else { parse_apps(arg) };
+                done(self.apply_config(Config { pause_apps, ..self.config.clone() }))
+            }
             "fps" => match parse_fps(arg) {
                 Some(fps) => done(self.apply_config(Config { fps, ..self.config.clone() })),
                 None => format!("error: unsupported frame rate {arg:?}"),
@@ -1090,6 +1130,10 @@ impl App {
             Choice::EndTrial(keep) => {
                 self.end_trial(keep);
                 Ok(())
+            }
+            Choice::TogglePauseSound => {
+                config.pause_sound = !config.pause_sound;
+                self.apply_config(config)
             }
             Choice::PlaylistEvery(minutes) => {
                 config.playlist_minutes = minutes;

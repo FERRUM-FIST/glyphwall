@@ -121,6 +121,8 @@ pub struct App {
     pub gallery: Gallery,
     pub recording: Option<Shortcut>,
     pub section: Section,
+    /// What is being typed into the list of programs to rest behind.
+    pub new_app: String,
     pub deck_tab: DeckTab,
     pub filter: Filter,
     /// The Wallpaper Engine list, while it is open.
@@ -177,6 +179,7 @@ impl App {
             gallery: Gallery::default(),
             recording: None,
             section: Section::General,
+            new_app: String::new(),
             deck_tab: DeckTab::Style,
             filter: Filter::All,
             workshop: None,

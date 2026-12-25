@@ -17,6 +17,10 @@ pub struct Signals {
     pub fullscreen: bool,
     /// No monitor shows any part of the desktop.
     pub occluded: bool,
+    /// A program the user named is in front.
+    pub listed_app: bool,
+    /// Another program can be heard.
+    pub other_sound: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +33,8 @@ pub enum PauseReason {
     BatterySaver,
     Fullscreen,
     Occluded,
+    App,
+    Sound,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +60,8 @@ impl fmt::Display for PowerState {
                 PauseReason::BatterySaver => "Paused-BatterySaver",
                 PauseReason::Fullscreen => "Paused-Fullscreen",
                 PauseReason::Occluded => "Paused-Occluded",
+                PauseReason::App => "Paused-App",
+                PauseReason::Sound => "Paused-Sound",
             },
         })
     }
@@ -95,6 +103,8 @@ impl Rules {
             (s.battery_saver && self.battery_saver, PauseReason::BatterySaver),
             (s.fullscreen && self.fullscreen, PauseReason::Fullscreen),
             (s.occluded && self.occluded, PauseReason::Occluded),
+            (s.listed_app, PauseReason::App),
+            (s.other_sound, PauseReason::Sound),
         ]
         .into_iter()
         .find_map(|(hit, reason)| hit.then_some(reason))
@@ -172,6 +182,8 @@ mod tests {
         battery_saver: false,
         fullscreen: false,
         occluded: false,
+        listed_app: false,
+        other_sound: false,
     };
 
     fn ms(n: u64) -> Duration {
@@ -189,6 +201,8 @@ mod tests {
             (Signals { battery_saver: true, ..CLEAR }, PauseReason::BatterySaver),
             (Signals { fullscreen: true, ..CLEAR }, PauseReason::Fullscreen),
             (Signals { occluded: true, ..CLEAR }, PauseReason::Occluded),
+            (Signals { listed_app: true, ..CLEAR }, PauseReason::App),
+            (Signals { other_sound: true, ..CLEAR }, PauseReason::Sound),
         ];
         for (signals, reason) in cases {
             let mut m = StateMachine::new(Rules::default());
@@ -243,6 +257,8 @@ mod tests {
             battery_saver: true,
             fullscreen: true,
             occluded: true,
+            listed_app: true,
+            other_sound: true,
         };
         let rules = Rules::default();
         assert_eq!(rules.reason(&all), Some(PauseReason::Suspended));

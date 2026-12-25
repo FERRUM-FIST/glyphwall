@@ -1426,6 +1426,7 @@ name = "glyphwall-win"
 version = "1.2.0"
 dependencies = [
  "glyphwall-core",
+ "windows",
  "windows-sys 0.61.2",
 ]
 

@@ -29,6 +29,7 @@ const EFFECT_PAUSE: u16 = 80;
 const BUILTIN: u16 = 100;
 const KEEP: u16 = 17;
 const REVERT: u16 = 18;
+const PAUSE_SOUND: u16 = 19;
 const PLAYLIST: u16 = 370;
 const SHUFFLE: u16 = 390;
 const MOUSE: u16 = 300;
@@ -54,6 +55,7 @@ pub enum Choice {
     MouseColor(Option<u32>),
     EffectColor(Option<u32>),
     ToggleRule(usize),
+    TogglePauseSound,
     NextWallpaper,
     /// Keep the wallpaper on approval, or go back.
     EndTrial(bool),
@@ -250,8 +252,9 @@ impl Menu {
             ("Battery saver", r.battery_saver),
             ("Remote desktop", r.remote),
         ];
-        let rules =
+        let mut rules: Vec<Item> =
             (RULE..).zip(rules).map(|(id, (label, on))| Item::check(id, label, on)).collect();
+        rules.push(Item::check(PAUSE_SOUND, "Other sound playing", config.pause_sound));
 
         let mut items: Vec<Item> = stats.iter().cloned().map(Item::Info).collect();
         if state.trying {
@@ -300,6 +303,7 @@ impl Menu {
             AUTO_UPDATE => Choice::ToggleAutoUpdate,
             CHECK_UPDATE => Choice::CheckUpdate,
             KEEP => Choice::EndTrial(true),
+            PAUSE_SOUND => Choice::TogglePauseSound,
             REVERT => Choice::EndTrial(false),
             RULE..FPS => Choice::ToggleRule(index(RULE)),
             FPS..CELL => Choice::Fps(*FPS_CAPS.get(index(FPS))?),

@@ -60,6 +60,17 @@ enum Command {
         #[arg(long, conflicts_with = "wallpapers")]
         all: bool,
     },
+    /// Rest while other programs are in front or can be heard
+    Rest {
+        /// Programs to rest behind, such as game.exe; they replace the list
+        programs: Vec<String>,
+        /// While another program plays sound
+        #[arg(long, value_enum)]
+        sound: Option<daemon::Switch>,
+        /// Empty the list of programs
+        #[arg(long, conflicts_with = "programs")]
+        none: bool,
+    },
     /// Freeze the wallpaper
     Pause,
     /// Continue after a pause
@@ -201,6 +212,18 @@ fn run(command: Command) -> Result {
         Command::Run(args) => daemon::start(&args),
         Command::Set { wallpaper, screen, on_approval } => {
             daemon::set(&wallpaper, screen.as_deref(), on_approval)
+        }
+        Command::Rest { programs, sound, none } => {
+            if none {
+                daemon::command("pause_apps none")?;
+            } else if !programs.is_empty() {
+                daemon::command(&format!("pause_apps {}", programs.join("|")))?;
+            }
+            if let Some(sound) = sound {
+                let sound = if matches!(sound, daemon::Switch::On) { "on" } else { "off" };
+                daemon::command(&format!("pause_sound {sound}"))?;
+            }
+            Ok(())
         }
         Command::Keep => daemon::command("keep").map(drop),
         Command::Revert => daemon::command("revert").map(drop),

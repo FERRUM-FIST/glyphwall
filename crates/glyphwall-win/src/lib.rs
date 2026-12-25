@@ -1,6 +1,7 @@
 //! Everything GlyphWall asks of Win32, wrapped so the daemon itself stays free of `unsafe`.
 #![cfg(windows)]
 
+pub mod activity;
 pub mod autostart;
 pub mod desktop;
 pub mod events;

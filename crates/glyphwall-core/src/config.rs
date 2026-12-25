@@ -118,6 +118,10 @@ pub struct Config {
     pub playlist_shuffle: bool,
     /// Those that take turns, in this order; empty: all of them.
     pub playlist: Vec<Wallpaper>,
+    /// Rest while another program can be heard.
+    pub pause_sound: bool,
+    /// Rest while one of these is in front: file names such as `game.exe`.
+    pub pause_apps: Vec<String>,
 }
 
 impl Default for Config {
@@ -144,6 +148,8 @@ impl Default for Config {
             playlist_minutes: 0,
             playlist_shuffle: false,
             playlist: Vec::new(),
+            pause_sound: false,
+            pause_apps: Vec::new(),
         }
     }
 }
@@ -223,6 +229,8 @@ impl Config {
             "hotkey_pause" => put(&mut self.hotkey_pause, hotkey()),
             "hotkey_next" => put(&mut self.hotkey_next, hotkey()),
             "auto_update" => put(&mut self.auto_update, flag),
+            "pause_sound" => put(&mut self.pause_sound, flag),
+            "pause_apps" => put(&mut self.pause_apps, Some(parse_apps(value))),
             "playlist_minutes" => put(&mut self.playlist_minutes, parse_playlist_minutes(value)),
             "playlist_shuffle" => put(&mut self.playlist_shuffle, flag),
             "playlist" => put(&mut self.playlist, Some(parse_playlist(value))),
@@ -269,6 +277,9 @@ impl std::fmt::Display for Config {
         writeln!(f, "pause_occluded = {}", self.rules.occluded)?;
         writeln!(f, "pause_battery_saver = {}", self.rules.battery_saver)?;
         writeln!(f, "pause_remote = {}", self.rules.remote)?;
+        writeln!(f, "pause_sound = {}", self.pause_sound)?;
+        writeln!(f, "# pause_apps: programs to rest behind, such as game.exe|obs64.exe")?;
+        writeln!(f, "pause_apps = {}", self.pause_apps.join("|"))?;
         writeln!(f, "# cell_px: glyph height of built-in wallpapers at 100% scaling (8-64)")?;
         writeln!(f, "cell_px = {}", self.cell_px)?;
         writeln!(f, "# letters: draw built-in wallpapers with ASCII letters; false for dots and katakana")?;
@@ -325,6 +336,21 @@ pub fn parse_effect_secs(s: &str) -> Option<u32> {
 
 pub fn parse_playlist_minutes(s: &str) -> Option<u32> {
     s.parse().ok().filter(|v| crate::playlist::MINUTES.contains(v))
+}
+
+/// Program names separated by `|`.
+pub fn parse_apps(s: &str) -> Vec<String> {
+    s.split('|').filter_map(app_name).collect()
+}
+
+/// The file name of a program, from a name or a path; `.exe` may be left out.
+pub fn app_name(s: &str) -> Option<String> {
+    let name = s.trim().trim_matches('"').rsplit(['\\', '/']).next()?.trim().to_ascii_lowercase();
+    match name.as_str() {
+        "" => None,
+        n if n.ends_with(".exe") => Some(name),
+        _ => Some(format!("{name}.exe")),
+    }
 }
 
 /// Names and paths separated by `|`, which no Windows path contains.
@@ -437,12 +463,19 @@ mod tests {
             hotkey_pause: Hotkey::parse("win+shift+f9"),
             hotkey_next: None,
             cache_max_mb: 64,
+            pause_sound: true,
+            pause_apps: vec!["game.exe".into(), "obs64.exe".into()],
             playlist_minutes: 15,
             playlist_shuffle: true,
             playlist: vec![Wallpaper::Builtin("rain"), Wallpaper::File(r"C:\My Walls\a = b.gwall".into())],
         };
         assert_eq!(Config::parse(&config.to_string()), (config, vec![]));
         assert_eq!(Config::parse(&Config::default().to_string()).0, Config::default());
+    }
+
+    #[test]
+    fn programs_are_named_however_they_are_written() {
+        assert_eq!(parse_apps(r#"Game | "C:\Program Files\OBS\obs64.EXE" ||"#), ["game.exe", "obs64.exe"]);
     }
 
     #[test]
